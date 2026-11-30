@@ -2,12 +2,12 @@
   "line":       "5.0",
   "apiVersion": "5.0.0-M14",
   "facesSha":   "5b61bffd0cd1a589091db4187e76d4ce0caffe7b",
-  "mojarraSha": "486c372bdfa4d1249dfd617738d41a77c318a8da",
-  "mojarraTree": "c9bf51a18719e2ca415345f2016c3381a492998e",
+  "mojarraSha": "d55b51131a035c217a8ca5d4fab2c8583a8c9342",
+  "mojarraTree": "5bac999314fe745fe6b0d54082b708809a63596c",
   "dryRun":     true,
   "tckVersion": "5.0.0-SNAPSHOT",
   "gfVersion":  "9.0.0-M4",
   "passed":     6550,
-  "buildUrl":   "https://ci.eclipse.org/mojarra/job/mojarra-release/326/",
-  "timestamp":  "2026-11-25T13:28:25Z"
+  "buildUrl":   "https://ci.eclipse.org/mojarra/job/mojarra-release/329/",
+  "timestamp":  "2026-11-30T20:33:40Z"
 }
