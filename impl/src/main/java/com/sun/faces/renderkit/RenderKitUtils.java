@@ -99,6 +99,11 @@ public class RenderKitUtils {
     private static final String XHTML_ATTR_PREFIX = "xml:";
 
     /**
+     * Digits in a JavaScript Unicode escape sequence.
+     */
+    private static final int UNICODE_ESCAPE_DIGITS = 4;
+
+    /**
      * <p>
      * <code>Boolean</code> attributes to be rendered using <code>XHMTL</code> semantics.
      */
@@ -1578,8 +1583,7 @@ public class RenderKitUtils {
         }
     }
 
-    // Append a script to the chain, escaping any single quotes, since
-    // our script content is itself nested within single quotes.
+    // Append a script to the chain, escaping any special characters.
     public static void appendQuotedValue(StringBuilder builder, String script) {
 
         builder.append("'");
@@ -1587,16 +1591,31 @@ public class RenderKitUtils {
         int length = script.length();
 
         for (int i = 0; i < length; i++) {
-            char c = script.charAt(i);
-
-            if (c == '\'' || c == '\\') {
-                builder.append('\\');
-            }
-
-            builder.append(c);
+            appendQuotedChar(builder, script.charAt(i));
         }
 
         builder.append("'");
+    }
+
+    private static void appendQuotedChar(StringBuilder builder, char c) {
+        if (c == '\'' || c == '\\') {
+            builder.append('\\').append(c);
+        } else if (c < ' ' || c == '<' || c == '>' || c == '&' || c == '\u2028' || c == '\u2029') {
+            appendUnicodeEscape(builder, c);
+        } else {
+            builder.append(c);
+        }
+    }
+
+    private static void appendUnicodeEscape(StringBuilder builder, char c) {
+        String hex = Integer.toHexString(c);
+        builder.append("\\u");
+
+        for (int i = hex.length(); i < UNICODE_ESCAPE_DIGITS; i++) {
+            builder.append('0');
+        }
+
+        builder.append(hex);
     }
 
     // Appends one or more behavior scripts a faces.util.chain() call
