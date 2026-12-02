@@ -23,15 +23,16 @@ import java.util.function.IntSupplier;
 
 /**
  * Holds, per id prefix, the first id each of a Facelet's tags generates within one view build, indexed by the tag's
- * counter slot. Every build of a given view generates the same id for a given tag under a given prefix, so a build can
- * hand back the id it handed back last time instead of building the same string again. Only a tag's <em>first</em> id
- * is worth holding: a tag that generates more than one is being iterated over, where the number of ids follows the
- * data rather than the view.
+ * counter slot. Every build of a given view generates the same id for a given tag under a given prefix and in a given
+ * iteration, so a build hands back the id it handed back last time. A caller checks that a cached id was built for its
+ * iteration, and replaces it when not. Only a tag's <em>first</em> id is worth holding: a tag that generates more than
+ * one is being iterated over, where the number of ids follows the data rather than the view.
  *
- * <p>Entries are filled in by whichever build reaches a slot first and are never invalidated, because the id is a pure
- * function of the prefix and the tag. Concurrent builds therefore need no locking, and every race is benign: two builds
- * filling the same slot compute the same string, and a build that grows an array while another holds the pre-growth one
- * loses cached entries but never returns a wrong id, since the loser simply rebuilds the string it could not find.
+ * <p>Entries are filled in by whichever build reaches a slot first, and replaced only by a build in another iteration,
+ * because the id is a pure function of the prefix, the tag and the iteration. Concurrent builds therefore need no
+ * locking, and every race is benign: two builds filling the same slot store an id each caller checks before use, and a
+ * build that grows an array while another holds the pre-growth one loses cached entries but never returns a wrong id,
+ * since the loser simply rebuilds the string it could not find.
  */
 final class FirstIdCache {
 
@@ -44,7 +45,7 @@ final class FirstIdCache {
      * its tag count: cheap for the ordinary Facelet included once or twice, and still bounded by the view for one
      * written with thousands of tags and included from as many places.
      */
-    private static final int MAX_PREFIXES = 64;
+    static final int MAX_PREFIXES = 64;
 
     private final Map<String, String[]> idsByPrefix = new ConcurrentHashMap<>();
 

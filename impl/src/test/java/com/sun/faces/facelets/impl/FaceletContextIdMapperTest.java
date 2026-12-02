@@ -38,6 +38,9 @@ class FaceletContextIdMapperTest {
 
     private final FacesContext faces = mock(FacesContext.class);
 
+    private final DefaultFacelet facelet =
+            new DefaultFacelet(mock(DefaultFaceletFactory.class), null, null, "test.xhtml", null);
+
     FaceletContextIdMapperTest() {
         when(faces.getAttributes()).thenReturn(new HashMap<>());
         when(faces.getELContext()).thenReturn(mock(ELContext.class));
@@ -48,7 +51,7 @@ class FaceletContextIdMapperTest {
         IdMapper mapper = new IdMapper();
         IdMapper.setMapper(faces, mapper);
 
-        DefaultFaceletContext context = new DefaultFaceletContext(faces, null);
+        DefaultFaceletContext context = new DefaultFaceletContext(faces, facelet);
 
         assertEquals(mapper.getAliasedId("j_id7"), context.getAliasedId("j_id7"));
         assertNotEquals("j_id7", context.getAliasedId("j_id7"), "the mapper does alias");
@@ -58,15 +61,15 @@ class FaceletContextIdMapperTest {
     void anIncludedFaceletAliasesThroughTheOutermostBuildsMapper() {
         IdMapper.setMapper(faces, new IdMapper());
 
-        DefaultFaceletContext outer = new DefaultFaceletContext(faces, null);
-        DefaultFaceletContext included = new DefaultFaceletContext(outer, null);
+        DefaultFaceletContext outer = new DefaultFaceletContext(faces, facelet);
+        DefaultFaceletContext included = new DefaultFaceletContext(outer, facelet);
 
         assertEquals(outer.getAliasedId("j_id7"), included.getAliasedId("j_id7"));
     }
 
     @Test
     void withoutAMapperAnIdIsItsOwnAlias() {
-        DefaultFaceletContext context = new DefaultFaceletContext(faces, null);
+        DefaultFaceletContext context = new DefaultFaceletContext(faces, facelet);
 
         assertEquals("j_id7", context.getAliasedId("j_id7"));
     }

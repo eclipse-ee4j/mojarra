@@ -203,6 +203,7 @@ public final class ForEachHandler extends TagHandlerImpl {
         // what the model holds now rather than a copy of what it held. A row whose element the model no longer holds
         // reads a stand-in for it instead - see RestoredItemValueExpression - and is reported below.
         String decisionKey = isReplayable() ? buildTimeDecisionKey(ctx) : null;
+        String iterationKey = IterationIdManager.iterationKey(ctx, tagId);
         Object rendered = replayBuildTimeDecision(ctx, decisionKey);
         int[] renderedRange = renderedRange(rendered);
         Object[] renderedKeys = renderedKeys(rendered);
@@ -355,7 +356,7 @@ public final class ForEachHandler extends TagHandlerImpl {
                 int mi = 0;
                 Object value = null;
 
-                IterationIdManager.startIteration(ctx);
+                IterationIdManager.startIteration(ctx, iterationKey);
 
                 try {
                     boolean first = true;

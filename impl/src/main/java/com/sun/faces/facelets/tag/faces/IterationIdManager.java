@@ -49,7 +49,27 @@ public class IterationIdManager {
         return false;
     }
 
-    public static void startIteration(FaceletContext ctx) {
+    /**
+     * Returns the key which tells the iteration a tag is about to start apart from the other iterations started where
+     * the tag is applied. Generating it counts an application of the tag, so every build must generate it for the same
+     * applications, also for one which does not go on to iterate the body.
+     *
+     * @param ctx Facelets Context
+     * @param tagId the tag id of the iterating tag
+     * @return the key to pass to {@link #startIteration(FaceletContext, String)}
+     */
+    public static String iterationKey(FaceletContext ctx, String tagId) {
+        FaceletContextImplBase context = rowCountingContext(ctx);
+        return context != null ? context.iterationKey(tagId) : null;
+    }
+
+    /**
+     * Starts an iteration over the body of a tag, inside the current one if any.
+     *
+     * @param ctx Facelets Context
+     * @param key the key {@link #iterationKey(FaceletContext, String)} generated for the iterating tag
+     */
+    public static void startIteration(FaceletContext ctx, String key) {
         Deque<Set<String>> stack = _getStackOfTrackedIds(ctx);
 
         // Reuse existing set of Ids if we are already tracking them for the parent iteration
@@ -63,13 +83,44 @@ public class IterationIdManager {
 
         FaceletContextImplBase context = rowCountingContext(ctx);
         if (context != null) {
-            context.startIteration();
+            context.startIteration(key);
         }
     }
 
     /**
-     * Starts a row of the iteration {@link #startIteration(FaceletContext)} started, so that the tags applied for it
-     * generate the unique ids of that row.
+     * Starts the id section of a tag which decides at build time what it applies, before it decides anything. The ids
+     * of whatever the tag applies are then counted apart from those of its siblings, so that a sibling generates the
+     * same id whether or not the tag applied anything. The section counts as an iteration of one row.
+     * <p>
+     * A tag handler of another library which decides at build time what it applies opens a section too, with its own
+     * tag id, on every application and before it decides anything, and stops it in a {@code finally}.
+     *
+     * @param ctx Facelets Context
+     * @param tagId the tag id of the deciding tag
+     */
+    public static void startSection(FaceletContext ctx, String tagId) {
+        FaceletContextImplBase context = rowCountingContext(ctx);
+        if (context != null) {
+            context.startIteration(context.iterationKey(tagId));
+            context.startIterationRow(0);
+        }
+    }
+
+    /**
+     * Stops the section {@link #startSection(FaceletContext, String)} started.
+     *
+     * @param ctx Facelets Context
+     */
+    public static void stopSection(FaceletContext ctx) {
+        FaceletContextImplBase context = rowCountingContext(ctx);
+        if (context != null) {
+            context.stopIteration();
+        }
+    }
+
+    /**
+     * Starts a row of the iteration {@link #startIteration(FaceletContext, String)} started, so that the tags applied
+     * for it generate the unique ids of that row.
      *
      * @param ctx Facelets Context
      * @param row the zero based number of the row among those the iteration walks
