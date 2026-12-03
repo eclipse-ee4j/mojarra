@@ -167,6 +167,50 @@ class SavedBuildTimeDecisionsTest extends JUnitFacesTestCaseBase {
         assertFalse(save().containsKey(OTHER_KEY));
     }
 
+    /**
+     * The tags a handler applies while it paused the replay decide for themselves, and what they decide is saved for the next postback.
+     */
+    @Test
+    void replaysNothingButRecordsWhilePaused() {
+        startReplaying(Map.of(KEY, Boolean.TRUE, PAGE, FINGERPRINT));
+        SavedBuildTimeDecisions.pauseReplaying(facesContext);
+
+        assertNull(SavedBuildTimeDecisions.replay(facesContext, KEY));
+        SavedBuildTimeDecisions.record(facesContext, KEY, Boolean.FALSE);
+        SavedBuildTimeDecisions.resumeReplaying(facesContext);
+
+        assertEquals(Boolean.TRUE, SavedBuildTimeDecisions.replay(facesContext, KEY));
+        assertEquals(Boolean.FALSE, save().get(KEY));
+    }
+
+    /**
+     * A handler which paused the replay inside the body of another one which did so as well resumes only its own pause.
+     */
+    @Test
+    void replaysAgainOnlyAfterEveryPauseIsResumed() {
+        startReplaying(Map.of(KEY, Boolean.TRUE, PAGE, FINGERPRINT));
+        SavedBuildTimeDecisions.pauseReplaying(facesContext);
+        SavedBuildTimeDecisions.pauseReplaying(facesContext);
+        SavedBuildTimeDecisions.resumeReplaying(facesContext);
+
+        assertNull(SavedBuildTimeDecisions.replay(facesContext, KEY));
+        SavedBuildTimeDecisions.resumeReplaying(facesContext);
+        assertEquals(Boolean.TRUE, SavedBuildTimeDecisions.replay(facesContext, KEY));
+    }
+
+    /**
+     * A facelet applied while the replay is paused is checked as any other, so an edited one stops the replay for the rest of the build.
+     */
+    @Test
+    void stopsReplayingAtAFaceletWithAnotherFingerprintAppliedWhilePaused() {
+        startReplaying(Map.of(KEY, Boolean.TRUE, PAGE, FINGERPRINT, INCLUDE, FINGERPRINT));
+        SavedBuildTimeDecisions.pauseReplaying(facesContext);
+        SavedBuildTimeDecisions.applyFacelet(facesContext, INCLUDE, EDITED_FINGERPRINT);
+        SavedBuildTimeDecisions.resumeReplaying(facesContext);
+
+        assertNull(SavedBuildTimeDecisions.replay(facesContext, KEY));
+    }
+
     private void startReplaying(Map<String, Object> decisions) {
         SavedBuildTimeDecisions.startReplaying(facesContext, Map.of(BUILD_TIME_DECISIONS, decisions));
     }
