@@ -301,7 +301,6 @@ public class CompositeComponentTagHandler extends ComponentHandler implements Cr
 
         FacesContext facesContext = ctx.getFacesContext();
         VariableMapper parentVariableMapper = ctx.getVariableMapper();
-        Location parentLocation = (Location) ctx.getAttribute(LOCATION_KEY);
 
         UIPanel facetComponent;
         if (ComponentHandler.isNew(c)) {
@@ -316,7 +315,6 @@ public class CompositeComponentTagHandler extends ComponentHandler implements Cr
         assert null != facetComponent;
 
         try {
-            ctx.setAttribute(LOCATION_KEY, new Location(ccResource.getLibraryName() + "/" + ccResource.getResourceName(), 0, 0));
             VariableMapper wrapper = new VariableMapperWrapper(parentVariableMapper) {
 
                 @Override
@@ -326,6 +324,7 @@ public class CompositeComponentTagHandler extends ComponentHandler implements Cr
 
             };
             ctx.setVariableMapper(wrapper);
+            ctx.setAttribute(LOCATION_KEY, new Location(ccResource.getLibraryName() + "/" + ccResource.getResourceName(), 0, 0));
 
             /*
              * We need to use includeFacelet because our facelet component map expects each Facelet component to generate a unique id (MARK_ID).
@@ -334,7 +333,6 @@ public class CompositeComponentTagHandler extends ComponentHandler implements Cr
         }
         finally {
             ctx.setVariableMapper(parentVariableMapper);
-            ctx.setAttribute(LOCATION_KEY, parentLocation);
         }
     }
 
