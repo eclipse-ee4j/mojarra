@@ -28,7 +28,7 @@ import java.util.logging.Logger;
 import com.sun.faces.facelets.FaceletContextImplBase;
 import com.sun.faces.facelets.TemplateClient;
 import com.sun.faces.facelets.el.VariableMapperWrapper;
-import com.sun.faces.facelets.tag.TagHandlerImpl;
+import com.sun.faces.facelets.tag.DecidingTagHandler;
 import com.sun.faces.util.FacesLogger;
 
 import jakarta.el.VariableMapper;
@@ -42,7 +42,7 @@ import jakarta.faces.view.facelets.TagConfig;
 /**
  * @author Jacob Hookom
  */
-public final class CompositionHandler extends TagHandlerImpl implements TemplateClient {
+public final class CompositionHandler extends DecidingTagHandler implements TemplateClient {
 
     private static final Logger log = FacesLogger.FACELETS_COMPOSITION.getLogger();
 
@@ -90,13 +90,13 @@ public final class CompositionHandler extends TagHandlerImpl implements Template
         }
     }
 
-    /*
-     * (non-Javadoc)
-     *
-     * @see com.sun.facelets.FaceletHandler#apply(com.sun.facelets.FaceletContext, jakarta.faces.component.UIComponent)
-     */
     @Override
-    public void apply(FaceletContext ctxObj, UIComponent parent) throws IOException {
+    protected boolean isDeciding() {
+        return isDynamic(template);
+    }
+
+    @Override
+    protected void applyDecision(FaceletContext ctxObj, UIComponent parent) throws IOException {
         FaceletContextImplBase ctx = (FaceletContextImplBase) ctxObj;
 
         if (template != null) {
@@ -121,7 +121,7 @@ public final class CompositionHandler extends TagHandlerImpl implements Template
             ctx.extendClient(this);
             String path = null;
             try {
-                String key = isDynamic(template) ? buildTimeDecisionKey(ctx) : null;
+                String key = decisionKey(ctx);
                 String rendered = replayBuildTimeDecision(ctx, key, String.class);
                 path = rendered != null ? rendered : template.getValue(ctx);
                 recordBuildTimeDecision(ctx, template, String.class, path);

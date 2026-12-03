@@ -74,9 +74,11 @@ class BuildTimeDecisionsTest {
     private static final Path TAG_HANDLER_SOURCES = Path.of("src/main/java/com/sun/faces/facelets/tag");
 
     private static final Pattern APPLY_DECLARATION = Pattern.compile(
-            "public\\s+void\\s+apply\\s*\\(\\s*(jakarta\\.faces\\.view\\.facelets\\.)?FaceletContext");
+            "(public\\s+(final\\s+)?void\\s+apply|protected\\s+void\\s+applyDecision)\\s*\\(\\s*"
+                    + "(jakarta\\.faces\\.view\\.facelets\\.)?FaceletContext");
 
     private static final Set<String> AUDITED_TAG_HANDLERS = new TreeSet<>(Set.of(
+            "DecidingTagHandler",
             "composite.AttachedObjectTargetHandler",
             "composite.AttributeHandler",
             "composite.DeclareFacetHandler",

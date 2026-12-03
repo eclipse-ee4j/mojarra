@@ -21,7 +21,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
-import com.sun.faces.facelets.tag.TagHandlerImpl;
+import com.sun.faces.facelets.tag.DecidingTagHandler;
 
 import jakarta.el.ValueExpression;
 import jakarta.faces.component.UIComponent;
@@ -32,7 +32,7 @@ import jakarta.faces.view.facelets.TagException;
 /**
  * @author Jacob Hookom
  */
-public final class ChooseHandler extends TagHandlerImpl {
+public final class ChooseHandler extends DecidingTagHandler {
 
     /**
      * The decision saved for a build that took no when branch at all.
@@ -76,8 +76,13 @@ public final class ChooseHandler extends TagHandlerImpl {
     }
 
     @Override
-    public void apply(FaceletContext ctx, UIComponent parent) throws IOException {
-        String key = dynamic ? buildTimeDecisionKey(ctx) : null;
+    protected boolean isDeciding() {
+        return dynamic;
+    }
+
+    @Override
+    protected void applyDecision(FaceletContext ctx, UIComponent parent) throws IOException {
+        String key = decisionKey(ctx);
         Integer rendered = replayBuildTimeDecision(ctx, key, Integer.class);
 
         for (int i = 0; i < when.length; i++) {

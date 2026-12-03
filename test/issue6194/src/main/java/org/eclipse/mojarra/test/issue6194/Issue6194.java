@@ -54,6 +54,14 @@ public class Issue6194 implements Serializable {
         this.evenOnly = evenOnly;
     }
 
+    /**
+     * @return nothing, as reading it fails
+     * @throws IllegalStateException always
+     */
+    public boolean isFailing() {
+        throw new IllegalStateException("failing");
+    }
+
     public boolean isSkipFirstGroup() {
         return skipFirstGroup;
     }
