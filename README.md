@@ -55,7 +55,7 @@ In case you're manually carrying around JARs:
     - [`jakarta.faces.4.1.x.jar`][9]
     - [`weld-servlet-shaded-6.0.x.Final.jar`][10]
     - [`jakarta.json-api-2.1.x.jar`][12] (optional, only when `<f:websocket>` is used)
-    - [`jakarta.json-2.1.0.jar`][12a] (optional, only when `<f:websocket>` is used)
+    - [`parsson-1.1.x.jar`][12a] (optional, only when `<f:websocket>` is used)
     - [`jakarta.validation-api-3.1.x.jar`][13] (optional, only when `<f:validateBean|validateWholeBean>` is used)
     - [`hibernate-validator-9.0.x.Final.jar`][14] (optional, only when `<f:validateBean|validateWholeBean>` is used)
 
@@ -94,9 +94,9 @@ In case of Payara/GlassFish, just swap the `jakarta.faces.jar` file in the serve
         <version><!-- Use latest 6.0.x version. --></version>
     </dependency>
     <dependency> <!-- Optional, only when <f:websocket> is used. -->
-        <groupId>org.glassfish</groupId>
-        <artifactId>jakarta.json</artifactId>
-        <version><!-- Use latest 2.1.x version. --></version>
+        <groupId>org.eclipse.parsson</groupId>
+        <artifactId>parsson</artifactId>
+        <version><!-- Use latest 1.1.x version. --></version>
     </dependency>
     <dependency> <!-- Optional, only when <f:validateBean> or <f:validateWholeBean> is used. -->
         <groupId>org.hibernate.validator</groupId>
@@ -260,7 +260,7 @@ Before submitting a pull request, please review [CONTRIBUTING.md](CONTRIBUTING.m
   [10]: https://repo1.maven.org/maven2/org/jboss/weld/servlet/weld-servlet-shaded/
   [11]: https://repo.maven.apache.org/maven2/jakarta/servlet/jsp/jstl/jakarta.servlet.jsp.jstl-api
   [12]: https://repo1.maven.org/maven2/jakarta/json/jakarta.json-api
-  [12A]: https://repo1.maven.org/maven2/org/glassfish/jakarta.json/
+  [12A]: https://repo1.maven.org/maven2/org/eclipse/parsson/parsson/
   [13]: https://repo1.maven.org/maven2/jakarta/validation/jakarta.validation-api
   [14]: https://repo1.maven.org/maven2/org/hibernate/validator/hibernate-validator
   
