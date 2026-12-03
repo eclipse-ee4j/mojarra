@@ -100,6 +100,7 @@
         <module>issue6186</module>
         <module>issue6189</module>
         <module>issue6194</module>
+        <module>issue6205</module>
     </modules>
 
     <properties>
