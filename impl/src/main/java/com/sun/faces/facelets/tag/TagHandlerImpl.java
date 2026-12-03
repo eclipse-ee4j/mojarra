@@ -120,8 +120,8 @@ public abstract class TagHandlerImpl extends TagHandler {
 
     /**
      * The value the build which rendered the view decided on here, or {@code null} when this build is not the one
-     * restoring that view, when there is nothing to replay, or when this build applied a facelet which was edited
-     * since.
+     * restoring that view, when there is nothing to replay, when this build applied a facelet which was edited since,
+     * or while a handler paused the replay.
      *
      * @param ctx the {@link FaceletContext} for the current build
      * @param key the key of the decision, as returned by {@link #buildTimeDecisionKey(FaceletContext)}
@@ -161,6 +161,26 @@ public abstract class TagHandlerImpl extends TagHandler {
         if (key != null && value != null) {
             SavedBuildTimeDecisions.record(ctx.getFacesContext(), key, value);
         }
+    }
+
+    /**
+     * Lets the tags this handler applies next decide for themselves rather than replay what the build which rendered
+     * the view decided, to be undone with {@link #resumeBuildTimeDecisionReplay(FaceletContext)}.
+     *
+     * @param ctx the {@link FaceletContext} for the current build
+     * @see SavedBuildTimeDecisions#pauseReplaying
+     */
+    protected static void pauseBuildTimeDecisionReplay(FaceletContext ctx) {
+        SavedBuildTimeDecisions.pauseReplaying(ctx.getFacesContext());
+    }
+
+    /**
+     * Undoes one {@link #pauseBuildTimeDecisionReplay(FaceletContext)}.
+     *
+     * @param ctx the {@link FaceletContext} for the current build
+     */
+    protected static void resumeBuildTimeDecisionReplay(FaceletContext ctx) {
+        SavedBuildTimeDecisions.resumeReplaying(ctx.getFacesContext());
     }
 
     /**
