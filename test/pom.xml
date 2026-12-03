@@ -822,7 +822,7 @@
                 <tomcat.dir>${project.build.directory}/apache-tomcat-${tomcat.version}</tomcat.dir>
                 <weld.version>6.0.4.Final</weld.version> <!-- https://mvnrepository.com/artifact/org.jboss.weld.servlet/weld-servlet-shaded -->
                 <hibernateValidator.version>9.1.2.Final</hibernateValidator.version> <!-- https://mvnrepository.com/artifact/org.hibernate.validator/hibernate-validator -->
-                <jsonp.version>2.0.1</jsonp.version> <!-- https://mvnrepository.com/artifact/org.glassfish/jakarta.json -->
+                <jsonp.version>1.1.9</jsonp.version> <!-- https://mvnrepository.com/artifact/org.eclipse.parsson/parsson -->
                 <jstl.version>3.0.1</jstl.version> <!-- https://mvnrepository.com/artifact/org.glassfish.web/jakarta.servlet.jsp.jstl -->
             </properties>
             <dependencies>
@@ -852,8 +852,8 @@
                     <scope>runtime</scope>
                 </dependency>
                 <dependency>
-                    <groupId>org.glassfish</groupId>
-                    <artifactId>jakarta.json</artifactId>
+                    <groupId>org.eclipse.parsson</groupId>
+                    <artifactId>parsson</artifactId>
                     <version>${jsonp.version}</version>
                     <scope>runtime</scope>
                 </dependency>
@@ -1479,7 +1479,7 @@
                 <tomcat.dir>${project.build.directory}/apache-tomcat-${tomcat.version}</tomcat.dir>
                 <weld.version>6.0.4.Final</weld.version>
                 <hibernateValidator.version>9.1.0.Final</hibernateValidator.version>
-                <jsonp.version>2.0.1</jsonp.version>
+                <jsonp.version>1.1.9</jsonp.version>
                 <jstl.version>3.0.1</jstl.version>
             </properties>
             <dependencies>
@@ -1515,8 +1515,8 @@
                     <scope>runtime</scope>
                 </dependency>
                 <dependency>
-                    <groupId>org.glassfish</groupId>
-                    <artifactId>jakarta.json</artifactId>
+                    <groupId>org.eclipse.parsson</groupId>
+                    <artifactId>parsson</artifactId>
                     <version>${jsonp.version}</version>
                     <scope>runtime</scope>
                 </dependency>
