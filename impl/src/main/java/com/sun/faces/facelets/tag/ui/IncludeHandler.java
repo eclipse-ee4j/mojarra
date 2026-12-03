@@ -21,7 +21,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import com.sun.faces.facelets.el.VariableMapperWrapper;
-import com.sun.faces.facelets.tag.TagHandlerImpl;
+import com.sun.faces.facelets.tag.DecidingTagHandler;
 import com.sun.faces.util.FacesLogger;
 
 import jakarta.el.ELContext;
@@ -37,7 +37,7 @@ import jakarta.faces.view.facelets.TagException;
 /**
  * @author Jacob Hookom
  */
-public final class IncludeHandler extends TagHandlerImpl {
+public final class IncludeHandler extends DecidingTagHandler {
 
     private static final Logger log = FacesLogger.FACELETS_INCLUDE.getLogger();
 
@@ -62,18 +62,18 @@ public final class IncludeHandler extends TagHandlerImpl {
         src = attr;
     }
 
-    /*
-     * (non-Javadoc)
-     *
-     * @see com.sun.facelets.FaceletHandler#apply(com.sun.facelets.FaceletContext, jakarta.faces.component.UIComponent)
-     */
     @Override
-    public void apply(FaceletContext ctx, UIComponent parent) throws IOException {
-        String key = isDynamic(src) ? buildTimeDecisionKey(ctx) : null;
+    protected boolean isDeciding() {
+        return isDynamic(src);
+    }
+
+    @Override
+    protected void applyDecision(FaceletContext ctx, UIComponent parent) throws IOException {
+        String key = decisionKey(ctx);
         String rendered = replayBuildTimeDecision(ctx, key, String.class);
         String path = rendered == null ? src.getValue(ctx) : included(rendered);
 
-        if (isDynamic(src)) {
+        if (isDeciding()) {
             // This handler includes nothing for an absent path and nothing for an empty one, so the decision is which
             // of the two it is, and the state carries an absent path as an empty one: a decision of null reads back as
             // no decision at all, and the build restoring the view would include what the response did not hold.

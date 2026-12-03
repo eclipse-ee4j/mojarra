@@ -18,7 +18,7 @@ package com.sun.faces.facelets.tag.jstl.core;
 
 import java.io.IOException;
 
-import com.sun.faces.facelets.tag.TagHandlerImpl;
+import com.sun.faces.facelets.tag.DecidingTagHandler;
 
 import jakarta.faces.component.UIComponent;
 import jakarta.faces.view.facelets.FaceletContext;
@@ -28,7 +28,7 @@ import jakarta.faces.view.facelets.TagConfig;
 /**
  * @author Jacob Hookom
  */
-public final class CatchHandler extends TagHandlerImpl {
+public final class CatchHandler extends DecidingTagHandler {
 
     private final TagAttribute var;
 
@@ -41,7 +41,12 @@ public final class CatchHandler extends TagHandlerImpl {
     }
 
     @Override
-    public void apply(FaceletContext ctx, UIComponent parent) throws IOException {
+    protected boolean isDeciding() {
+        return true;
+    }
+
+    @Override
+    protected void applyDecision(FaceletContext ctx, UIComponent parent) throws IOException {
         markUnreproducibleBuild(ctx);
         try {
             nextHandler.apply(ctx, parent);
