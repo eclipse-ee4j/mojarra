@@ -29,6 +29,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
@@ -191,7 +192,7 @@ public class RadioRenderer extends SelectManyCheckboxListRenderer implements Com
         }
 
         String var = RenderKitUtils.getPassThroughVar(itemComponent);
-        UIComponent inputComponent = prepareInputComponent(radio, itemComponent);
+        UIComponent inputComponent = prepareGroupInputComponent(radio, itemComponent);
 
         try {
             if (var != null) {
@@ -207,6 +208,31 @@ public class RadioRenderer extends SelectManyCheckboxListRenderer implements Com
         finally {
             RenderKitUtils.setCombinedPassThroughAttributes(radio, null);
         }
+    }
+
+    /**
+     * Returns the component to start the input of the given radio in group mode with. The input is the outer-most element of the radio as well, so it carries
+     * the pass-through attributes of the radio and those of the given item component, which take precedence for the same name. When both have them, it is the
+     * radio, which then carries the combined attributes until {@link RenderKitUtils#setCombinedPassThroughAttributes(UIComponent, Map)} removes them.
+     */
+    private static UIComponent prepareGroupInputComponent(UISelectOne radio, UIComponent itemComponent) {
+        UIComponent inputComponent = passThroughComponentOf(itemComponent);
+        Map<String, Object> itemAttributes = inputComponent != null ? inputComponent.getPassThroughAttributes(false) : null;
+
+        if (itemAttributes == null || itemAttributes.isEmpty()) {
+            return radio;
+        }
+
+        Map<String, Object> attributes = radio.getPassThroughAttributes(false);
+
+        if (attributes == null || attributes.isEmpty()) {
+            return inputComponent;
+        }
+
+        Map<String, Object> combinedAttributes = new LinkedHashMap<>(attributes);
+        combinedAttributes.putAll(itemAttributes);
+        RenderKitUtils.setCombinedPassThroughAttributes(radio, combinedAttributes);
+        return radio;
     }
 
     private void encodeGroupInput(FacesContext context, UISelectOne radio, UIComponent inputComponent, Group group, SelectItem currentItem)
