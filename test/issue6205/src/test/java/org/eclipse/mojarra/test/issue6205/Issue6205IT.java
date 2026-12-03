@@ -23,10 +23,9 @@ import org.openqa.selenium.WebElement;
 import org.openqa.selenium.support.FindBy;
 
 /**
- * The default of a composite attribute resolves {@code #{cc}} against the composite which declares the attribute. This holds
- * also when the metadata of that composite is first built while it is nested in another composite, since the metadata
- * is cached per application. Each test therefore uses its own pair of composites, and its page is the first to use
- * the inner one.
+ * A {@code #{cc}} in the default of a composite attribute, or in an attached object, resolves against the composite which
+ * declares it, also when that composite is nested in another composite. The metadata of a composite is cached per
+ * application, so each test uses its own pair of composites, and its page is the first to use the inner one.
  *
  * @see <a href="https://github.com/eclipse-ee4j/mojarra/issues/6205">issue 6205</a>
  */
@@ -37,6 +36,12 @@ class Issue6205IT extends BaseIT {
 
     @FindBy(id = "form:outer:inner:ownId")
     private WebElement ownId;
+
+    @FindBy(id = "form:outer:inner:button")
+    private WebElement button;
+
+    @FindBy(id = "form:message")
+    private WebElement message;
 
     /**
      * The default resolves a property of the backing component of the declaring composite.
@@ -54,5 +59,16 @@ class Issue6205IT extends BaseIT {
     void testDefaultResolvesIdOfDeclaringComposite() {
         open("issue6205-ownId.xhtml");
         assertEquals("inner", ownId.getText());
+    }
+
+    /**
+     * An attached object which the implementation of a composite nests in another composite is retargeted once that other
+     * composite is applied. Its {@code #{cc}} still resolves against the composite whose implementation declares it.
+     */
+    @Test
+    void testRetargetedAttachedObjectResolvesDeclaringComposite() {
+        open("issue6205-listener.xhtml");
+        guardHttp(button::click);
+        assertEquals("listener called", message.getText());
     }
 }

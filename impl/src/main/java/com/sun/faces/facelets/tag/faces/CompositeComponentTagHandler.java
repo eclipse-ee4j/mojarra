@@ -330,6 +330,7 @@ public class CompositeComponentTagHandler extends ComponentHandler implements Cr
             ctx.includeFacelet(facetComponent, ccResource.getURL());
         } finally {
             ctx.setVariableMapper(parentVariableMapper);
+            facesContext.getAttributes().put(FaceletContext.FACELET_CONTEXT_KEY, ctx);
         }
     }
 
