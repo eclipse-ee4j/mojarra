@@ -23,8 +23,6 @@ import static java.lang.Boolean.FALSE;
 import static java.lang.Boolean.TRUE;
 
 import java.io.IOException;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 import jakarta.faces.component.UIComponent;
 import jakarta.faces.component.UINamingContainer;
@@ -85,12 +83,7 @@ public class SelectManyCheckboxListRenderer extends MenuRenderer {
         Object[] submittedValues = getSubmittedSelectedValues(component);
         OptionComponentInfo optionInfo = new OptionComponentInfo(component);
 
-        try {
-            renderItems(context, component, items, converter, currentSelections, submittedValues, newTableRow, optionInfo);
-        }
-        finally {
-            RenderKitUtils.setCombinedPassThroughAttributes(component, null);
-        }
+        renderItems(context, component, items, converter, currentSelections, submittedValues, newTableRow, optionInfo);
 
         renderEndText(component, newTableRow, context);
 
@@ -99,32 +92,14 @@ public class SelectManyCheckboxListRenderer extends MenuRenderer {
     // ------------------------------------------------------- Protected Methods
 
     /**
-     * Returns the component to start the inputs of the given item component with, so that each input carries the pass-through attributes of the given select
-     * component and those of the item component, which take precedence for the same name. When both have them, it is the select component, which then carries
-     * the combined attributes until the next call of this method for it, or until {@link RenderKitUtils#setCombinedPassThroughAttributes(UIComponent, Map)}
-     * removes them. An item component which is not a <code>UISelectItem</code> or <code>UISelectItems</code> contributes none, and neither does a
-     * <code>UISelectItemGroups</code>, whose pass-through attributes belong to the nested element of each group.
+     * Returns the component to start the input of an item with, so that the input carries the pass-through attributes of the component which produced the item:
+     * the given item component when it is a <code>UISelectItem</code> or <code>UISelectItems</code>, otherwise <code>null</code>. A
+     * <code>UISelectItemGroups</code> contributes none, because its pass-through attributes belong to the nested element of each group.
      */
-    protected static UIComponent prepareInputComponent(UIComponent component, UIComponent itemComponent) {
+    protected static UIComponent passThroughComponentOf(UIComponent itemComponent) {
         boolean isItemComponent = itemComponent instanceof UISelectItem
             || itemComponent instanceof UISelectItems && !(itemComponent instanceof UISelectItemGroups);
-        Map<String, Object> itemAttributes = isItemComponent ? itemComponent.getPassThroughAttributes(false) : null;
-        Map<String, Object> attributes = component.getPassThroughAttributes(false);
-        Map<String, Object> combinedAttributes = null;
-        UIComponent inputComponent = component;
-
-        if (itemAttributes != null && !itemAttributes.isEmpty()) {
-            if (attributes == null || attributes.isEmpty()) {
-                inputComponent = itemComponent;
-            }
-            else {
-                combinedAttributes = new LinkedHashMap<>(attributes);
-                combinedAttributes.putAll(itemAttributes);
-            }
-        }
-
-        RenderKitUtils.setCombinedPassThroughAttributes(component, combinedAttributes);
-        return inputComponent;
+        return isItemComponent ? itemComponent : null;
     }
 
     /**
@@ -153,7 +128,8 @@ public class SelectManyCheckboxListRenderer extends MenuRenderer {
 
     /**
      * Starts the table or list with the pass-through attributes of the given component: the select component for the outer element, or the component which
-     * produced the group for the nested element of a group.
+     * produced the group for the nested element of a group. The pending behavior event listeners of the select component are flushed onto the outer element
+     * once its start tag is closed, as only then are its pass-through on-event attributes queued, and before the first input flushes them onto itself.
      */
     protected void renderBeginText(UIComponent component, int border, Boolean newTableRow, FacesContext context, boolean outerElement) throws IOException {
 
@@ -176,6 +152,10 @@ public class SelectManyCheckboxListRenderer extends MenuRenderer {
             writeStyleAttributeIfNecessary(writer, component);
         }
         writer.writeText("\n", component, null);
+
+        if (outerElement) {
+            RenderKitUtils.flushPendingBehaviorEventListeners(context, component, null);
+        }
 
         if (newTableRow == FALSE) {
             writer.writeText("\t", component, null);
@@ -200,7 +180,8 @@ public class SelectManyCheckboxListRenderer extends MenuRenderer {
     }
 
     /**
-     * Renders the input and label of the given item. The input is started with the given input component, whose pass-through attributes it carries.
+     * Renders the input and label of the given item. The input is started with the given input component, whose pass-through attributes it carries, or with
+     * none when it is <code>null</code>.
      */
     protected void renderOption(
         FacesContext context, UIComponent component, UIComponent inputComponent, Converter<?> converter, SelectItem curItem,
@@ -362,7 +343,7 @@ public class SelectManyCheckboxListRenderer extends MenuRenderer {
     {
 
         UIComponent previousSelectComponent = null;
-        UIComponent inputComponent = component;
+        UIComponent inputComponent = null;
         String var = null;
         int idx = -1;
         while (items.hasNext()) {
@@ -371,7 +352,7 @@ public class SelectManyCheckboxListRenderer extends MenuRenderer {
 
             if (selectComponent != previousSelectComponent) {
                 previousSelectComponent = selectComponent;
-                inputComponent = prepareInputComponent(component, selectComponent);
+                inputComponent = passThroughComponentOf(selectComponent);
                 var = RenderKitUtils.getPassThroughVar(selectComponent);
             }
 
@@ -422,8 +403,7 @@ public class SelectManyCheckboxListRenderer extends MenuRenderer {
 
     /**
      * Renders the label of the given group and a nested table or list with its items. The nested element carries the pass-through attributes of the given
-     * select component, which produced the group. Each input carries the pass-through attributes of the given component as well. See
-     * {@link #renderGroupItems(FacesContext, UIComponent, SelectItemGroup, GroupItemRenderer)}.
+     * select component, which produced the group. See {@link #renderGroupItems(FacesContext, UIComponent, SelectItemGroup, GroupItemRenderer)}.
      */
     private int renderGroup(
         FacesContext context, UIComponent component, UIComponent selectComponent, Converter<?> converter, SelectItemGroup group,
@@ -457,7 +437,7 @@ public class SelectManyCheckboxListRenderer extends MenuRenderer {
 
         renderGroupItems(context, selectComponent, group, (item, itemComponent, index) -> {
             renderOption(
-                context, component, prepareInputComponent(component, itemComponent), converter, item, currentSelections, submittedValues,
+                context, component, passThroughComponentOf(itemComponent), converter, item, currentSelections, submittedValues,
                 newTableRow, itemNumber + index, optionInfo
             );
             return true;
