@@ -19,20 +19,18 @@ package org.glassfish.mojarra.facelets.tag.jstl.core;
 
 import java.io.IOException;
 
-import jakarta.el.ELException;
 import jakarta.el.ValueExpression;
-import jakarta.faces.FacesException;
 import jakarta.faces.component.UIComponent;
 import jakarta.faces.view.facelets.FaceletContext;
 import jakarta.faces.view.facelets.TagAttribute;
 import jakarta.faces.view.facelets.TagConfig;
 
-import org.glassfish.mojarra.facelets.tag.TagHandlerImpl;
+import org.glassfish.mojarra.facelets.tag.DecidingTagHandler;
 
 /**
  * @author Jacob Hookom
  */
-public final class IfHandler extends TagHandlerImpl {
+public final class IfHandler extends DecidingTagHandler {
 
     private final TagAttribute test;
 
@@ -48,9 +46,14 @@ public final class IfHandler extends TagHandlerImpl {
     }
 
     @Override
-    public void apply(FaceletContext ctx, UIComponent parent) throws IOException, FacesException, ELException {
+    protected boolean isDeciding() {
+        return isDynamic(test);
+    }
+
+    @Override
+    protected void applyDecision(FaceletContext ctx, UIComponent parent) throws IOException {
         ValueExpression testExpression = test.getValueExpression(ctx, Boolean.class);
-        String key = isDynamic(test) ? buildTimeDecisionKey(ctx) : null;
+        String key = decisionKey(ctx);
         Boolean rendered = replayBuildTimeDecision(ctx, key, Boolean.class);
         boolean b = rendered != null ? rendered : Boolean.TRUE.equals(testExpression.getValue(ctx));
         recordBuildTimeDecision(ctx, testExpression, b);

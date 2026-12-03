@@ -28,12 +28,12 @@ import jakarta.faces.view.facelets.FaceletContext;
 import jakarta.faces.view.facelets.TagConfig;
 import jakarta.faces.view.facelets.TagException;
 
-import org.glassfish.mojarra.facelets.tag.TagHandlerImpl;
+import org.glassfish.mojarra.facelets.tag.DecidingTagHandler;
 
 /**
  * @author Jacob Hookom
  */
-public final class ChooseHandler extends TagHandlerImpl {
+public final class ChooseHandler extends DecidingTagHandler {
 
     /**
      * The decision saved for a build that took no when branch at all.
@@ -78,8 +78,13 @@ public final class ChooseHandler extends TagHandlerImpl {
     }
 
     @Override
-    public void apply(FaceletContext ctx, UIComponent parent) throws IOException {
-        String key = dynamic ? buildTimeDecisionKey(ctx) : null;
+    protected boolean isDeciding() {
+        return dynamic;
+    }
+
+    @Override
+    protected void applyDecision(FaceletContext ctx, UIComponent parent) throws IOException {
+        String key = decisionKey(ctx);
         Integer rendered = replayBuildTimeDecision(ctx, key, Integer.class);
 
         for (int i = 0; i < when.length; i++) {

@@ -24,12 +24,12 @@ import jakarta.faces.view.facelets.FaceletContext;
 import jakarta.faces.view.facelets.TagAttribute;
 import jakarta.faces.view.facelets.TagConfig;
 
-import org.glassfish.mojarra.facelets.tag.TagHandlerImpl;
+import org.glassfish.mojarra.facelets.tag.DecidingTagHandler;
 
 /**
  * @author Jacob Hookom
  */
-public final class CatchHandler extends TagHandlerImpl {
+public final class CatchHandler extends DecidingTagHandler {
 
     private final TagAttribute var;
 
@@ -42,7 +42,12 @@ public final class CatchHandler extends TagHandlerImpl {
     }
 
     @Override
-    public void apply(FaceletContext ctx, UIComponent parent) throws IOException {
+    protected boolean isDeciding() {
+        return true;
+    }
+
+    @Override
+    protected void applyDecision(FaceletContext ctx, UIComponent parent) throws IOException {
         markUnreproducibleBuild(ctx);
         try {
             nextHandler.apply(ctx, parent);

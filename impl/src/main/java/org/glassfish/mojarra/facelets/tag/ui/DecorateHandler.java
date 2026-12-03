@@ -36,13 +36,13 @@ import jakarta.faces.view.facelets.TagConfig;
 import org.glassfish.mojarra.facelets.FaceletContextImplBase;
 import org.glassfish.mojarra.facelets.TemplateClient;
 import org.glassfish.mojarra.facelets.el.VariableMapperWrapper;
-import org.glassfish.mojarra.facelets.tag.TagHandlerImpl;
+import org.glassfish.mojarra.facelets.tag.DecidingTagHandler;
 import org.glassfish.mojarra.util.FacesLogger;
 
 /**
  * @author Jacob Hookom
  */
-public final class DecorateHandler extends TagHandlerImpl implements TemplateClient {
+public final class DecorateHandler extends DecidingTagHandler implements TemplateClient {
 
     private static final Logger log = FacesLogger.FACELETS_DECORATE.getLogger();
 
@@ -85,13 +85,13 @@ public final class DecorateHandler extends TagHandlerImpl implements TemplateCli
         }
     }
 
-    /*
-     * (non-Javadoc)
-     *
-     * @see com.sun.facelets.FaceletHandler#apply(com.sun.facelets.FaceletContext, jakarta.faces.component.UIComponent)
-     */
     @Override
-    public void apply(FaceletContext ctxObj, UIComponent parent) throws IOException {
+    protected boolean isDeciding() {
+        return isDynamic(template);
+    }
+
+    @Override
+    protected void applyDecision(FaceletContext ctxObj, UIComponent parent) throws IOException {
         FaceletContextImplBase ctx = (FaceletContextImplBase) ctxObj;
         VariableMapper orig = ctx.getVariableMapper();
         ctx.setVariableMapper(new VariableMapperWrapper(orig));
@@ -104,7 +104,7 @@ public final class DecorateHandler extends TagHandlerImpl implements TemplateCli
         ctx.pushClient(this);
         String path = null;
         try {
-            String key = isDynamic(template) ? buildTimeDecisionKey(ctx) : null;
+            String key = decisionKey(ctx);
             String rendered = replayBuildTimeDecision(ctx, key, String.class);
             path = rendered != null ? rendered : template.getValue(ctx);
             recordBuildTimeDecision(ctx, template, String.class, path);

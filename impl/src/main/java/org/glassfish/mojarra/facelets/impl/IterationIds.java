@@ -15,41 +15,54 @@
  */
 package org.glassfish.mojarra.facelets.impl;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
  * Counts, per row of an iteration, the unique ids of the tags in its body, so that a tag generates the same id for the same row in every build of a view,
- * whichever rows the build skips.
+ * whichever rows and branches the build skips.
  * <p>
- * Outside an iteration a tag's n-th application generates its n-th id. Inside the outermost iteration, the application for row r generates the id the counter
- * of that tag stood at when the iteration first applied it, plus r, and the iteration moves the counter past all its rows when it stops. An outermost iteration
- * which applies a tag once per row therefore generates exactly the ids the plain counter generates. Inside a nested iteration, the application for row r
- * generates count r, qualified by the {@link #path() row path} of the enclosing iterations, so that its ids depend on neither the rows nor the inner iterations
- * which the enclosing ones skip. A tag applied more than once for the same row generates a {@link #repeat() repeat number} beside the row's id.
+ * Besides a {@code c:forEach}, every tag which decides at build time what it applies, as {@code c:if} or {@code ui:include} does, counts its body as an
+ * iteration of one row. Whatever such a tag applies is then counted apart from its siblings, so that a sibling counts the same whether or not the tag applied
+ * anything.
+ * <p>
+ * Outside an iteration a tag's n-th application generates its n-th id. Inside an iteration, the application for row r generates count r, qualified by the
+ * {@link #path() path} of the iteration: the path of the enclosing iteration plus the {@link #key(String) key} its tag generated where it was applied. A tag
+ * applied more than once for the same row generates a {@link #repeat() repeat number} beside the row's id.
  * <p>
  * The prefix of a context created inside an iteration, as an include, a template, an insert, a composite component or a tag file creates one, is counted the
- * same way, per row, so that the ids of such a row do not depend on the rows the build skips either.
+ * same way, per row.
+ * <p>
+ * A nested iteration which counts a tag or prefix the enclosing row counts too keeps the count of that row aside, and hands it back when it stops, so that the
+ * enclosing row goes on counting where it was.
  * <p>
  * One instance serves a whole build, shared by every context of the chain like the counters it advances.
  */
 final class IterationIds {
 
     private static final int EPOCH = 0;
-    private static final int START = 1;
-    private static final int ROW = 2;
-    private static final int REPEAT = 3;
-    private static final int FIELDS = 4;
+    private static final int ROW = 1;
+    private static final int REPEAT = 2;
+    private static final int FIELDS = 3;
 
     private static final int NO_ROW = -1;
 
-    private static final String ROW_PATH_SEPARATOR = "_r";
+    /**
+     * What {@link #currentRow()} returns outside an iteration.
+     */
+    static final long NO_ROW_ID = -1;
 
-    private final Map<DefaultFacelet, int[]> counters;
-    private final KeyedCounter<String> ids;
-    private final KeyedCounter<Integer> prefixes;
+    private static final String ITERATION_PATH_SEPARATOR = "_i";
+    private static final char KEY_SEPARATOR = '_';
+
+    private final Map<String, Integer> rootKeys = new HashMap<>();
+    private final KeyedCounter<String> keyStates = new KeyedCounter<>();
+    private final KeyedCounter<String> idStates = new KeyedCounter<>();
+    private final KeyedCounter<Integer> prefixStates = new KeyedCounter<>();
     private final Map<DefaultFacelet, int[]> slotStates = new IdentityHashMap<>();
 
     private DefaultFacelet cachedOwner;
@@ -59,17 +72,6 @@ final class IterationIds {
     private int repeat;
 
     /**
-     * @param counters the per-slot counters of the build, by Facelet, each holding the next count of its slot
-     * @param ids the per-tag-id counters of the build, each holding the last count its tag id generated
-     * @param prefixes the per-prefix counters of the build, by hash of the Facelet hierarchy, each holding the last count its prefix generated
-     */
-    IterationIds(Map<DefaultFacelet, int[]> counters, Map<String, Integer> ids, Map<Integer, Integer> prefixes) {
-        this.counters = counters;
-        this.ids = new KeyedCounter<>(ids);
-        this.prefixes = new KeyedCounter<>(prefixes);
-    }
-
-    /**
      * @return whether an iteration is applying its body
      */
     boolean isIterating() {
@@ -77,10 +79,50 @@ final class IterationIds {
     }
 
     /**
-     * Starts an iteration, inside the current one if any.
+     * Returns the key which tells the iteration a tag is about to start apart from the other iterations started where it is applied, as
+     * {@code tagId_count_repeat}. Every field is always present, so that a key ends in neither a {@code -repeat} nor an optional count, and a path of keys
+     * reads back one way only.
+     *
+     * @param tagId the tag id of the iterating tag
+     * @return the key of the iteration
      */
-    void start() {
-        iteration = new Iteration(iteration, ++epochs);
+    String key(String tagId) {
+        int count;
+
+        if (iteration == null) {
+            Integer last = rootKeys.get(tagId);
+            count = last == null ? 0 : last + 1;
+            rootKeys.put(tagId, count);
+            repeat = 0;
+        }
+        else {
+            count = count(keyStates, tagId);
+        }
+
+        return tagId + KEY_SEPARATOR + count + KEY_SEPARATOR + repeat;
+    }
+
+    /**
+     * @return what tells the current row of the current iteration apart from every other row of the build, or {@link #NO_ROW_ID} outside an iteration
+     */
+    long currentRow() {
+        return iteration == null ? NO_ROW_ID : (long) iteration.epoch << Integer.SIZE | iteration.row;
+    }
+
+    /**
+     * @return whether the current row and every row enclosing it are first rows, which holds outside an iteration
+     */
+    boolean isInFirstRows() {
+        return iteration == null || iteration.inFirstRows;
+    }
+
+    /**
+     * Starts an iteration, inside the current one if any.
+     *
+     * @param key the {@link #key(String) key} of the iteration
+     */
+    void start(String key) {
+        iteration = new Iteration(iteration, ++epochs, key);
     }
 
     /**
@@ -90,41 +132,32 @@ final class IterationIds {
      */
     void row(int row) {
         iteration.row = row;
-        iteration.rows = row + 1;
+        iteration.inFirstRows = row == 0 && (iteration.outer == null || iteration.outer.inFirstRows);
     }
 
     /**
-     * Stops the current iteration. An outermost one moves the counter of every tag and prefix it applied past all its rows.
+     * Stops the current iteration, and hands the counts it kept aside back to the enclosing one.
      */
     void stop() {
         Iteration stopped = iteration;
         iteration = stopped.outer;
-
-        for (int i = 0; i < stopped.touchedSlots; i++) {
-            int[] slotCounters = counters.get(stopped.owners[i]);
-            int slot = stopped.slots[i];
-            slotCounters[slot] = Math.max(slotCounters[slot], stopped.slotStarts[i] + stopped.rows);
-        }
-
-        for (int i = 0; i < stopped.touchedKeys; i++) {
-            stopped.keyCounters[i].moveTo(stopped.keys[i], stopped.keyStarts[i] + stopped.rows - 1);
-        }
+        stopped.restoreKeptStates(slotStates);
     }
 
     /**
      * Returns the count the tag holding {@code slot} generates its id from for the current row.
      *
      * @param owner the Facelet the slot was reserved from
-     * @param slotCounters the counters of {@code owner}, covering {@code slot}
+     * @param slotCount the number of slots {@code owner} has reserved, covering {@code slot}
      * @param slot the slot of the tag
      * @return the count to generate the id from
      */
-    int count(DefaultFacelet owner, int[] slotCounters, int slot) {
-        int[] state = slotState(owner, slotCounters.length);
+    int count(DefaultFacelet owner, int slotCount, int slot) {
+        int[] state = slotState(owner, slotCount);
         int offset = slot * FIELDS;
 
         if (state[offset + EPOCH] != iteration.epoch) {
-            enter(state, offset, iteration.outer == null ? iteration.touch(owner, slot, slotCounters[slot]) : 0);
+            enter(owner, state, offset);
         }
 
         return count(state, offset);
@@ -137,7 +170,7 @@ final class IterationIds {
      * @return the count to generate the id from
      */
     int count(String base) {
-        return count(ids, base);
+        return count(idStates, base);
     }
 
     /**
@@ -147,7 +180,7 @@ final class IterationIds {
      * @return the count to generate the prefix from
      */
     int countPrefix(Integer hash) {
-        return count(prefixes, hash);
+        return count(prefixStates, hash);
     }
 
     /**
@@ -158,7 +191,7 @@ final class IterationIds {
     }
 
     /**
-     * @return the row path of the iterations enclosing the current one, which is empty for the outermost iteration
+     * @return the path of the current iteration
      */
     String path() {
         return iteration.path;
@@ -168,15 +201,23 @@ final class IterationIds {
         int[] state = counter.state(key);
 
         if (state[EPOCH] != iteration.epoch) {
-            enter(state, 0, iteration.outer == null ? iteration.touch(counter, key, counter.next(key)) : 0);
+            enter(null, state, 0);
         }
 
         return count(state, 0);
     }
 
-    private void enter(int[] state, int offset, int start) {
+    /**
+     * Makes the state at {@code offset} count for the current iteration, first keeping the state aside when an enclosing iteration still counts by it.
+     *
+     * @param owner the Facelet the state of a slot belongs to, or {@code null} for the state of a key
+     */
+    private void enter(DefaultFacelet owner, int[] state, int offset) {
+        if (iteration.outer != null && iteration.outer.isOnStack(state[offset + EPOCH])) {
+            iteration.keep(owner, state, offset);
+        }
+
         state[offset + EPOCH] = iteration.epoch;
-        state[offset + START] = start;
         state[offset + ROW] = NO_ROW;
     }
 
@@ -190,7 +231,7 @@ final class IterationIds {
             repeat = 0;
         }
 
-        return state[offset + START] + iteration.row;
+        return iteration.row;
     }
 
     private int[] slotState(DefaultFacelet owner, int slotCount) {
@@ -215,90 +256,86 @@ final class IterationIds {
         private final int epoch;
         private final String path;
         private int row;
-        private int rows;
+        private boolean inFirstRows;
 
-        private DefaultFacelet[] owners;
-        private int[] slots;
-        private int[] slotStarts;
-        private int touchedSlots;
+        private List<KeptState> keptStates;
 
-        private KeyedCounter<?>[] keyCounters;
-        private Object[] keys;
-        private int[] keyStarts;
-        private int touchedKeys;
-
-        private Iteration(Iteration outer, int epoch) {
+        private Iteration(Iteration outer, int epoch, String key) {
             this.outer = outer;
             this.epoch = epoch;
-            path = outer == null ? "" : outer.path + ROW_PATH_SEPARATOR + outer.row;
+            path = (outer == null ? "" : outer.path) + ITERATION_PATH_SEPARATOR + key;
         }
 
-        private int touch(DefaultFacelet owner, int slot, int start) {
-            if (owners == null) {
-                owners = new DefaultFacelet[INITIAL_CAPACITY];
-                slots = new int[INITIAL_CAPACITY];
-                slotStarts = new int[INITIAL_CAPACITY];
-            }
-            else if (touchedSlots == slots.length) {
-                owners = Arrays.copyOf(owners, touchedSlots * 2);
-                slots = Arrays.copyOf(slots, touchedSlots * 2);
-                slotStarts = Arrays.copyOf(slotStarts, touchedSlots * 2);
+        private boolean isOnStack(int stateEpoch) {
+            Iteration enclosing = this;
+
+            while (enclosing != null && enclosing.epoch > stateEpoch) {
+                enclosing = enclosing.outer;
             }
 
-            owners[touchedSlots] = owner;
-            slots[touchedSlots] = slot;
-            slotStarts[touchedSlots++] = start;
-            return start;
+            return enclosing != null && enclosing.epoch == stateEpoch;
         }
 
-        private <K> int touch(KeyedCounter<K> counter, K key, int start) {
-            if (keys == null) {
-                keyCounters = new KeyedCounter<?>[INITIAL_CAPACITY];
-                keys = new Object[INITIAL_CAPACITY];
-                keyStarts = new int[INITIAL_CAPACITY];
-            }
-            else if (touchedKeys == keys.length) {
-                keyCounters = Arrays.copyOf(keyCounters, touchedKeys * 2);
-                keys = Arrays.copyOf(keys, touchedKeys * 2);
-                keyStarts = Arrays.copyOf(keyStarts, touchedKeys * 2);
+        private void keep(DefaultFacelet owner, int[] state, int offset) {
+            if (keptStates == null) {
+                keptStates = new ArrayList<>(INITIAL_CAPACITY);
             }
 
-            keyCounters[touchedKeys] = counter;
-            keys[touchedKeys] = key;
-            keyStarts[touchedKeys++] = start;
-            return start;
+            keptStates.add(new KeptState(owner, state, offset));
+        }
+
+        /**
+         * Hands the states this iteration kept aside back to the enclosing iteration, the last kept first.
+         *
+         * @param slotStates the states of the slots by Facelet, which hold the current array of a slot's state
+         */
+        private void restoreKeptStates(Map<DefaultFacelet, int[]> slotStates) {
+            if (keptStates == null) {
+                return;
+            }
+
+            for (int i = keptStates.size() - 1; i >= 0; i--) {
+                keptStates.get(i).restore(slotStates);
+            }
         }
 
     }
 
     /**
-     * A counter per key which holds the last count each key generated, with the iteration state of each key.
+     * The state of a tag or prefix as an enclosing iteration left it, kept aside while a nested iteration counts by it.
+     */
+    private static final class KeptState {
+
+        private final DefaultFacelet owner;
+        private final int[] state;
+        private final int offset;
+        private final int[] fields;
+
+        private KeptState(DefaultFacelet owner, int[] state, int offset) {
+            this.owner = owner;
+            this.state = state;
+            this.offset = offset;
+            fields = Arrays.copyOfRange(state, offset, offset + FIELDS);
+        }
+
+        /**
+         * Puts the kept fields back. The state of a slot is looked up anew, as its array grows when its Facelet reserves more slots.
+         */
+        private void restore(Map<DefaultFacelet, int[]> slotStates) {
+            System.arraycopy(fields, 0, owner == null ? state : slotStates.get(owner), offset, FIELDS);
+        }
+
+    }
+
+    /**
+     * The iteration state of each key.
      */
     private static final class KeyedCounter<K> {
 
-        private final Map<K, Integer> lastCounts;
         private final Map<K, int[]> states = new HashMap<>();
-
-        private KeyedCounter(Map<K, Integer> lastCounts) {
-            this.lastCounts = lastCounts;
-        }
 
         private int[] state(K key) {
             return states.computeIfAbsent(key, k -> new int[FIELDS]);
-        }
-
-        private int next(K key) {
-            Integer last = lastCounts.get(key);
-            return last == null ? 0 : last + 1;
-        }
-
-        @SuppressWarnings("unchecked")
-        private void moveTo(Object key, int last) {
-            Integer current = lastCounts.get(key);
-
-            if (current == null || current < last) {
-                lastCounts.put((K) key, last);
-            }
         }
 
     }
