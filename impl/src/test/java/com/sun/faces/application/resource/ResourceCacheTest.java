@@ -31,7 +31,7 @@ public class ResourceCacheTest {
         ResourceCache cache = new ResourceCache(-1L);
         ResourceInfo resourceInfo = new ResourceInfo(new ContractInfo("foo"), "bar.gif", null, null);
         List<String> contracts = new ArrayList<>(Arrays.asList("foo", "baz"));
-        cache.add(resourceInfo, contracts);
+        cache.add(resourceInfo, null, contracts);
         // now we clear the contracts list, which was used to create the cache entry.
         contracts.clear();
         ResourceInfo cachedResourceInfo = cache.get("bar.gif", null, null, Arrays.asList("foo", "baz"));

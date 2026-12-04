@@ -27,6 +27,7 @@ import java.util.NoSuchElementException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.sun.faces.application.ApplicationAssociate;
 import com.sun.faces.application.view.ViewScopeManager;
 import com.sun.faces.cdi.CdiUtils;
 import com.sun.faces.el.ELContextImpl;
@@ -46,6 +47,8 @@ import jakarta.faces.application.Application;
 import jakarta.faces.application.ApplicationFactory;
 import jakarta.faces.application.FacesMessage;
 import jakarta.faces.application.FacesMessage.Severity;
+import jakarta.faces.application.ProjectStage;
+import jakarta.faces.application.ResourceHandler;
 import jakarta.faces.application.ViewHandler;
 import jakarta.faces.component.UIViewRoot;
 import jakarta.faces.context.ExceptionHandler;
@@ -613,8 +616,27 @@ public class FacesContextImpl extends FacesContext {
             }
         } else {
             resourceLibraryContracts = new ArrayList<>(contracts);
+            logUnavailableResourceLibraryContracts(contracts);
         }
 
+    }
+
+    private void logUnavailableResourceLibraryContracts(List<String> contracts) {
+        if (!isProjectStage(ProjectStage.Development) || !LOGGER.isLoggable(Level.WARNING)) {
+            return;
+        }
+
+        ApplicationAssociate associate = ApplicationAssociate.getCurrentInstance();
+
+        for (String contract : contracts) {
+            if (!contract.isEmpty() && !associate.isAvailableResourceLibraryContract(contract)) {
+                LOGGER.log(Level.WARNING,
+                        "Resource library contract ''{0}'' is not available, so its resources are not served. "
+                                + "It needs a directory {0} in the contracts directory of the web app, "
+                                + "or a marker file META-INF/contracts/{0}/" + ResourceHandler.RESOURCE_CONTRACT_XML + " in a JAR.",
+                        contract);
+            }
+        }
     }
 
     /**

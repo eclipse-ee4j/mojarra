@@ -241,8 +241,8 @@ public class WebappResourceHelper extends ResourceHelper {
                 contracts = List.of(library.getContract());
             }
         } else if (root == null) {
-            String contractName = ctx.getExternalContext().getRequestParameterMap().get("con");
-            if (contractName != null && !contractName.isEmpty() && !ResourceManager.nameContainsForbiddenSequence(contractName)) {
+            String contractName = ResourceManager.getRequestedContract(ctx);
+            if (contractName != null) {
                 contracts = List.of(contractName);
             } else {
                 return null;
