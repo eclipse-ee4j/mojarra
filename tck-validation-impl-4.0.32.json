@@ -1,0 +1,13 @@
+{
+  "line":       "4.0",
+  "apiVersion": "4.0.1",
+  "facesSha":   "",
+  "mojarraSha": "fb7f4eacd3b7cf660464c11482b685993e68f3a8",
+  "mojarraTree": "7f8793c23632b93f558838a03871b01c2e80f259",
+  "dryRun":     true,
+  "tckVersion": "4.0.4",
+  "gfVersion":  "7.1.1",
+  "passed":     5777,
+  "buildUrl":   "https://ci.eclipse.org/mojarra/job/mojarra-release/334/",
+  "timestamp":  "2026-12-04T00:12:30Z"
+}
