@@ -116,8 +116,11 @@ public class HtmlResponseWriter extends ResponseWriter {
     // HtmlResponseWriter to use when buffering is required
     private Writer origWriter;
 
+    private final CDATAEndGuard cdataEndGuard;
+
     // Keep one instance of the script buffer per Writer
     private FastStringWriter scriptBuffer;
+    private boolean scriptBufferedInCdata;
 
     // Enables hiding of inlined script and style
     // elements from old browsers
@@ -224,7 +227,8 @@ public class HtmlResponseWriter extends ResponseWriter {
     public HtmlResponseWriter(Writer writer, String contentType, String encoding, Boolean isScriptHidingEnabled, Boolean isScriptInAttributeValueEnabled,
             WebConfiguration.DisableUnicodeEscaping disableUnicodeEscaping, boolean isPartial) throws FacesException {
 
-        this.writer = writer;
+        cdataEndGuard = isPartial ? writer instanceof CDATAEndGuard ? (CDATAEndGuard) writer : new CDATAEndGuard(writer) : null;
+        this.writer = cdataEndGuard != null ? cdataEndGuard : writer;
 
         if (contentType != null) {
             this.contentType = contentType;
@@ -347,7 +351,8 @@ public class HtmlResponseWriter extends ResponseWriter {
     @Override
     public ResponseWriter cloneWithWriter(Writer writer) {
         try {
-            HtmlResponseWriter responseWriter = new HtmlResponseWriter(writer, getContentType(), getCharacterEncoding(), isScriptHidingEnabled,
+            Writer target = cdataEndGuard != null && writer == cdataEndGuard.out ? cdataEndGuard : writer;
+            HtmlResponseWriter responseWriter = new HtmlResponseWriter(target, getContentType(), getCharacterEncoding(), isScriptHidingEnabled,
                     isScriptInAttributeValueEnabled, disableUnicodeEscaping, isPartial);
             responseWriter.dontEscape = dontEscape;
             responseWriter.writingCdata = writingCdata;
@@ -619,8 +624,12 @@ public class HtmlResponseWriter extends ResponseWriter {
             throw new IllegalStateException("CDATA tags may not nest");
         }
         closeStartIfNecessary();
+        flushScriptBufferThroughGuard();
         writingCdata = true;
         writer.write("<![CDATA[");
+        if (cdataEndGuard != null) {
+            cdataEndGuard.startSection();
+        }
         closeStart = false;
     }
 
@@ -634,6 +643,10 @@ public class HtmlResponseWriter extends ResponseWriter {
     @Override
     public void endCDATA() throws IOException {
         closeStartIfNecessary();
+        flushScriptBufferThroughGuard();
+        if (cdataEndGuard != null) {
+            cdataEndGuard.endSection();
+        }
         writer.write("]]>");
         writingCdata = false;
     }
@@ -1050,6 +1063,7 @@ public class HtmlResponseWriter extends ResponseWriter {
                 }
                 scriptBuffer.reset();
                 writer = scriptBuffer;
+                scriptBufferedInCdata = writingCdata;
                 isScript = false;
                 isStyle = false;
             }
@@ -1256,8 +1270,9 @@ public class HtmlResponseWriter extends ResponseWriter {
             return;
         }
         // > 2 char case
-        boolean last = false;
-        for (int i = offset; i < length - 2; i++) {
+        int end = offset + length;
+        int i = offset;
+        for (; i < end - 2; i++) {
             if (cbuf[i] == '<' && cbuf[i + 1] == '!' && cbuf[i + 2] == '[') {
                 appendBuffer(ESCAPEDSTART);
                 i += 2;
@@ -1267,25 +1282,14 @@ public class HtmlResponseWriter extends ResponseWriter {
             } else {
                 appendBuffer(cbuf[i]);
             }
-            if (i == offset + length - 1) {
-                last = true;
-            }
         }
-        // if we didn't look at the last characters, look at them now
-        if (!last) {
-            if (cbuf[offset + length - 2] == '<') {
+        for (; i < end; i++) {
+            if (cbuf[i] == '<') {
                 appendBuffer(ESCAPEDLT);
-            } else if (cbuf[offset + length - 2] == ']') {
+            } else if (cbuf[i] == ']') {
                 appendBuffer(ESCAPEDSINGLEBRACKET);
             } else {
-                appendBuffer(cbuf[offset + length - 2]);
-            }
-            if (cbuf[offset + length - 1] == '<') {
-                appendBuffer(ESCAPEDLT);
-            } else if (cbuf[offset + length - 1] == ']') {
-                appendBuffer(ESCAPEDSINGLEBRACKET);
-            } else {
-                appendBuffer(cbuf[offset + length - 1]);
+                appendBuffer(cbuf[i]);
             }
         }
         flushBuffer();
@@ -1334,6 +1338,17 @@ public class HtmlResponseWriter extends ResponseWriter {
     }
 
     /*
+     * The guard only sees buffered script or style text once it is flushed, so flush the text of a script or style
+     * started within a CDATA section before the CDATA section state of the guard changes.
+     */
+    private void flushScriptBufferThroughGuard() throws IOException {
+        if (cdataEndGuard != null && writer == scriptBuffer && scriptBufferedInCdata) {
+            origWriter.write(scriptBuffer.getBuffer().toString());
+            scriptBuffer.reset();
+        }
+    }
+
+    /*
      * flush the cdatabuffer to the writer
      */
     private void flushBuffer() throws IOException {
@@ -1348,6 +1363,11 @@ public class HtmlResponseWriter extends ResponseWriter {
      * When writing un-escaped CDATA, "]]>" sequence still has to be escaped by breaking CDATA block.
      */
     private void writeUnescapedCData(char[] cbuf, int offset, int length) throws IOException {
+        if (cdataEndGuard != null && (writer != scriptBuffer || scriptBufferedInCdata)) {
+            writer.write(cbuf, offset, length);
+            return;
+        }
+
         // single char case
         if (length == 1) {
             if (cbuf[offset] == ']') {
@@ -1373,31 +1393,140 @@ public class HtmlResponseWriter extends ResponseWriter {
         }
 
         // > 2 char case
-        boolean last = false;
-        for (int i = offset; i < length - 2; i++) {
+        int end = offset + length;
+        int i = offset;
+        for (; i < end - 2; i++) {
             if (cbuf[i] == ']' && cbuf[i + 1] == ']' && cbuf[i + 2] == '>') {
                 appendBuffer(ESCAPEDEND);
                 i += 2;
             } else {
                 appendBuffer(cbuf[i]);
             }
-            if (i == offset + length - 1) {
-                last = true;
-            }
         }
-        // if we didn't look at the last characters, look at them now
-        if (!last) {
-            if (cbuf[offset + length - 2] == ']') {
+        for (; i < end; i++) {
+            if (cbuf[i] == ']') {
                 appendBuffer(ESCAPEDSINGLEBRACKET);
             } else {
-                appendBuffer(cbuf[offset + length - 2]);
-            }
-            if (cbuf[offset + length - 1] == ']') {
-                appendBuffer(ESCAPEDSINGLEBRACKET);
-            } else {
-                appendBuffer(cbuf[offset + length - 1]);
+                appendBuffer(cbuf[i]);
             }
         }
         flushBuffer();
+    }
+
+    /**
+     * Splits each CDATA end sequence written while a CDATA section is open over two CDATA sections, also when the
+     * sequence is spread over several write calls.
+     */
+    private static final class CDATAEndGuard extends Writer {
+
+        private static final String SPLIT_CDATA_END = "]]><![CDATA[";
+        private static final int CDATA_END_BRACKETS = 2;
+        private static final char NO_CHAR = '\0';
+
+        private final Writer out;
+        private boolean inSection;
+        private int trailingBrackets;
+
+        CDATAEndGuard(Writer out) {
+            this.out = out;
+        }
+
+        void startSection() {
+            inSection = true;
+            trailingBrackets = 0;
+        }
+
+        void endSection() {
+            inSection = false;
+        }
+
+        @Override
+        public void write(int c) throws IOException {
+            if (inSection) {
+                if (c == '>' && isPrecededByCDATAEndBrackets(0, NO_CHAR, NO_CHAR)) {
+                    out.write(SPLIT_CDATA_END);
+                }
+                updateTrailingBrackets(1, (char) c, NO_CHAR);
+            }
+            out.write(c);
+        }
+
+        @Override
+        public void write(char[] cbuf, int off, int len) throws IOException {
+            if (!inSection) {
+                out.write(cbuf, off, len);
+                return;
+            }
+
+            int start = off;
+            int end = off + len;
+            for (int i = off; i < end; i++) {
+                if (cbuf[i] == '>' && isPrecededByCDATAEndBrackets(i - off, i > off ? cbuf[i - 1] : NO_CHAR, i > off + 1 ? cbuf[i - 2] : NO_CHAR)) {
+                    out.write(cbuf, start, i - start);
+                    out.write(SPLIT_CDATA_END);
+                    start = i;
+                }
+            }
+            out.write(cbuf, start, end - start);
+            updateTrailingBrackets(len, len > 0 ? cbuf[end - 1] : NO_CHAR, len > 1 ? cbuf[end - 2] : NO_CHAR);
+        }
+
+        @Override
+        public void write(String str, int off, int len) throws IOException {
+            if (!inSection) {
+                out.write(str, off, len);
+                return;
+            }
+
+            int start = off;
+            int end = off + len;
+            for (int i = str.indexOf('>', off); i >= 0 && i < end; i = str.indexOf('>', i + 1)) {
+                if (isPrecededByCDATAEndBrackets(i - off, i > off ? str.charAt(i - 1) : NO_CHAR, i > off + 1 ? str.charAt(i - 2) : NO_CHAR)) {
+                    out.write(str, start, i - start);
+                    out.write(SPLIT_CDATA_END);
+                    start = i;
+                }
+            }
+            out.write(str, start, end - start);
+            updateTrailingBrackets(len, len > 0 ? str.charAt(end - 1) : NO_CHAR, len > 1 ? str.charAt(end - 2) : NO_CHAR);
+        }
+
+        /**
+         * @param charsBefore number of chars of the current write call before the '>'.
+         * @param previous the char right before the '>', if within the current write call.
+         * @param beforePrevious the char two positions before the '>', if within the current write call.
+         */
+        private boolean isPrecededByCDATAEndBrackets(int charsBefore, char previous, char beforePrevious) {
+            if (charsBefore >= CDATA_END_BRACKETS) {
+                return previous == ']' && beforePrevious == ']';
+            }
+            if (charsBefore == 1) {
+                return previous == ']' && trailingBrackets >= 1;
+            }
+            return trailingBrackets == CDATA_END_BRACKETS;
+        }
+
+        private void updateTrailingBrackets(int length, char last, char beforeLast) {
+            if (length == 0) {
+                return;
+            }
+            if (last != ']') {
+                trailingBrackets = 0;
+            } else if (length == 1) {
+                trailingBrackets = Math.min(trailingBrackets + 1, CDATA_END_BRACKETS);
+            } else {
+                trailingBrackets = beforeLast == ']' ? CDATA_END_BRACKETS : 1;
+            }
+        }
+
+        @Override
+        public void flush() throws IOException {
+            out.flush();
+        }
+
+        @Override
+        public void close() throws IOException {
+            out.close();
+        }
     }
 }

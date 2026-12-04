@@ -1740,7 +1740,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
             var scripts = [];
             var target = $(element.firstChild.getAttribute('id'));
             var parent = target.parentNode;
-            var html = element.firstChild.firstChild.nodeValue;
+            var html = element.firstChild.textContent;
             var isInTable = tablePattern.test(html);
 
             if (!isAutoExec())  {
@@ -3137,7 +3137,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                     element = responseType.firstChild.nextSibling;
                     if (element.nodeName === "error-message") {
                         if (null != element.firstChild) {
-                            errorMessage = element.firstChild.nodeValue;
+                            errorMessage = element.textContent;
                         }
                     }
                     sendError(request, context, "serverError", null, errorName, errorMessage);

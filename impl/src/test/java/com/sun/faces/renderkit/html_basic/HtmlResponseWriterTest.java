@@ -20,14 +20,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.StringReader;
 import java.io.StringWriter;
 import java.io.Writer;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Map;
 
+import javax.xml.parsers.DocumentBuilderFactory;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.xml.sax.InputSource;
 
 import com.sun.faces.config.WebConfiguration.DisableUnicodeEscaping;
 
@@ -406,5 +410,40 @@ public class HtmlResponseWriterTest {
         responseWriter.flush();
         assertEquals(expectedStart + expectedEnd, stringWriter.toString());
         responseWriter.close();
+    }
+
+    /**
+     * Writing a slice of a char array into a CDATA section writes exactly that slice, escaped or not, also when the
+     * slice ends in a CDATA end sequence or holds a CDATA start sequence.
+     */
+    @Test
+    public void testCDataTextWithOffsetWritesOnlyTheSlice() throws Exception {
+        String[][] slicesWithEscapedAndUnescapedText = {
+            { "abcdef", "abcdef", "abcdef" },
+            { "a]]>b", "a]]>b", "a]]>b" },
+            { "ab]]>", "ab]]>", "ab]]>" },
+            { "xa<![b", "xa&lt;![b", "xa<![b" },
+        };
+
+        for (String[] slice : slicesWithEscapedAndUnescapedText) {
+            char[] text = ("--" + slice[0] + "--").toCharArray();
+
+            for (boolean dontEscape : new boolean[] { false, true }) {
+                StringWriter stringWriter = new StringWriter();
+                HtmlResponseWriter responseWriter = new HtmlResponseWriter(stringWriter, "text/html", "UTF-8");
+                Field field = responseWriter.getClass().getDeclaredField("dontEscape");
+                field.setAccessible(true);
+                field.set(responseWriter, dontEscape);
+                responseWriter.startCDATA();
+                responseWriter.writeText(text, 2, slice[0].length());
+                responseWriter.endCDATA();
+                responseWriter.flush();
+
+                String parsedText = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                        .parse(new InputSource(new StringReader("<r>" + stringWriter + "</r>"))).getDocumentElement().getTextContent();
+                assertEquals(dontEscape ? slice[2] : slice[1], parsedText, slice[0] + " dontEscape=" + dontEscape);
+                responseWriter.close();
+            }
+        }
     }
 }
