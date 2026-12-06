@@ -122,6 +122,7 @@ public class WebConfiguration {
         logEnvironmentEntries();
         processContextParams();
         processDeprecatedParameters();
+        processDevelopmentOnlyParameters();
         warnAboutUnrecognizedParameters();
     }
 
@@ -486,7 +487,6 @@ public class WebConfiguration {
     }
 
     public void doPostBringupActions() {
-        processDevelopmentOnlyParameters();
         ResourceLibraryContracts.discover();
     }
 
@@ -495,15 +495,8 @@ public class WebConfiguration {
      * Reverts every development only parameter which was explicitly set away from its default to that default, unless the project stage is Development, and
      * says so. Silently ignoring a setting which weakens the deployment would be worse than honoring it, so the warning matters as much as the gating.
      * </p>
-     *
-     * <p>
-     * This runs after bringup rather than during construction because it needs the project stage, and therefore a FacesContext, which does not exist yet while
-     * the parameters are being read.
-     * </p>
      */
-    void processDevelopmentOnlyParameters() {
-        ProjectStage projectStage = getProjectStage();
-
+    private void processDevelopmentOnlyParameters() {
         if (projectStage == ProjectStage.Development) {
             return;
         }

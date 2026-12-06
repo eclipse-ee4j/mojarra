@@ -49,8 +49,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Client side state is written and read back whether or not {@link MojarraContextParam#ENABLE_CLIENT_STATE_DEBUGGING} drops the {@link ByteArrayGuard}. That
- * the parameter is honored only in Development stage is covered by {@code DevelopmentOnlyContextParamTest}.
+ * Client side state is written and read back whether or not {@link MojarraContextParam#ENABLE_CLIENT_STATE_DEBUGGING} drops the {@link ByteArrayGuard}. The
+ * parameter is honored only in Development stage, so elsewhere the state stays encrypted.
  * <p>
  * The state is an optional time marker, then a tag, and then the component state map of the view unless that is empty. A state in another format expires the
  * view.
@@ -95,6 +95,18 @@ class ClientSideStateHelperTest extends JUnitFacesTestCaseBase {
     @ValueSource(strings = { "Development", "Production" })
     void defaultConfigurationEncryptsState(String stage) throws Exception {
         String written = write(stage, null, true);
+
+        assertFalse(isPlainSerializedState(Base64.getDecoder().decode(written), true));
+        assertRoundTrip(written);
+    }
+
+    /**
+     * Client state debugging is ignored outside Development, so the state stays encrypted.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "Production", "SystemTest", "UnitTest" })
+    void clientStateDebuggingIsIgnoredOutsideDevelopment(String stage) throws Exception {
+        String written = write(stage, "true", true);
 
         assertFalse(isPlainSerializedState(Base64.getDecoder().decode(written), true));
         assertRoundTrip(written);

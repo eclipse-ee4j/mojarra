@@ -48,6 +48,7 @@ class StateHelperViewIdTest extends JUnitFacesTestCaseBase {
     private static final String VIEW_ID = "/view.xhtml";
     private static final String OTHER_VIEW_ID = "/other.xhtml";
     private static final Map<String, Object> STATE = Map.of("form", "state");
+    private static final byte COMPONENT_STATE = 2;
 
     @BeforeEach
     @Override
@@ -95,6 +96,7 @@ class StateHelperViewIdTest extends JUnitFacesTestCaseBase {
     @ParameterizedTest
     @ValueSource(booleans = { true, false })
     void clientStateWithoutViewIdHashIsNotRestored(boolean compress) throws Exception {
+        servletContext.addInitParameter(ProjectStage.PROJECT_STAGE_PARAM_NAME, ProjectStage.Development.name());
         servletContext.addInitParameter(MojarraContextParam.ENABLE_CLIENT_STATE_DEBUGGING.getName(), "true");
         servletContext.addInitParameter(MojarraContextParam.COMPRESS_VIEW_STATE.getName(), String.valueOf(compress));
         servletContext.removeAttribute(WebConfiguration.class.getName());
@@ -124,6 +126,7 @@ class StateHelperViewIdTest extends JUnitFacesTestCaseBase {
     private static String serializedWithoutViewIdHash(boolean compress) throws Exception {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ObjectOutputStream out = new ObjectOutputStream(compress ? new GZIPOutputStream(bytes) : bytes)) {
+            out.writeByte(COMPONENT_STATE);
             out.writeObject(STATE);
         }
         return Base64.getEncoder().encodeToString(bytes.toByteArray());

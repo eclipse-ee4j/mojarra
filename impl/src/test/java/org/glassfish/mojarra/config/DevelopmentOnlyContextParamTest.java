@@ -34,7 +34,8 @@ import org.junit.jupiter.params.provider.EnumSource.Mode;
 
 /**
  * A parameter which only makes debugging easier weakens the deployment anywhere else, so it is honored in Development alone. Note the two covered here have
- * opposite polarity, which is why reverting to the default is the rule rather than forcing a particular value.
+ * opposite polarity, which is why reverting to the default is the rule rather than forcing a particular value. The configuration is reverted as soon as it is
+ * read, because components such as the client side state helper read it during bringup.
  */
 class DevelopmentOnlyContextParamTest extends ConfigurationLoggingTestBase {
 
@@ -86,7 +87,7 @@ class DevelopmentOnlyContextParamTest extends ConfigurationLoggingTestBase {
         servletContext.addInitParameter(PROJECT_STAGE_PARAM_NAME, projectStage.name());
         servletContext.addInitParameter("org.glassfish.mojarra.disableClientStateEncryption", "true");
 
-        return gate(servletContext);
+        return read(servletContext);
     }
 
     private static ServletContext configure(ProjectStage projectStage) {
@@ -95,11 +96,11 @@ class DevelopmentOnlyContextParamTest extends ConfigurationLoggingTestBase {
         servletContext.addInitParameter(MojarraContextParam.ENABLE_CLIENT_STATE_DEBUGGING.getName(), "true");
         servletContext.addInitParameter(MojarraContextParam.GENERATE_UNIQUE_SERVER_STATE_IDS.getName(), "false");
 
-        return gate(servletContext);
+        return read(servletContext);
     }
 
-    private static ServletContext gate(MockServletContext servletContext) {
-        WebConfiguration.getInstance(servletContext).processDevelopmentOnlyParameters();
+    private static ServletContext read(MockServletContext servletContext) {
+        WebConfiguration.getInstance(servletContext);
 
         return servletContext;
     }
