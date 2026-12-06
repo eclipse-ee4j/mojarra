@@ -31,8 +31,10 @@ import java.io.InputStream;
 import java.io.Writer;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Iterator;
@@ -186,8 +188,8 @@ public class RenderKitUtils {
     private static final Set<String> DELEGATED_BEHAVIOR_EVENT_ATTRIBUTES = Set.of("onload", "onerror");
 
     /**
-     * The name prefix of the attribute which carries a delegated behavior event attribute's script to the bootstrap. The bootstrap derives the very same name
-     * from the event type, so the two must spell it identically.
+     * The name prefix of the attribute which carries the token by which a delegated behavior event handler is registered to the bootstrap. The bootstrap
+     * derives the very same name from the event type, so the two must spell it identically.
      */
     public static final String DELEGATED_BEHAVIOR_EVENT_ATTRIBUTE_PREFIX = "data-mojarra-";
 
@@ -196,6 +198,16 @@ public class RenderKitUtils {
      * the markup it came with goes live, so the two must spell it identically.
      */
     public static final String INDEPENDENT_SCRIPT_ATTRIBUTE = DELEGATED_BEHAVIOR_EVENT_ATTRIBUTE_PREFIX + "independent";
+
+    /**
+     * The name of the window property under which delegated behavior event handlers are registered by token. The bootstrap looks the handlers up under this
+     * very name, so the two must spell it identically.
+     */
+    public static final String DELEGATED_BEHAVIOR_EVENT_HANDLERS = "__mojarraDelegatedHandlers";
+
+    private static final int DELEGATED_BEHAVIOR_EVENT_TOKEN_BYTES = 16;
+
+    private static final SecureRandom DELEGATED_BEHAVIOR_EVENT_TOKEN_RANDOM = new SecureRandom();
 
     /**
      * The name of the classpath resource holding the bootstrap of the delegated behavior event attributes. It is produced from
@@ -1051,8 +1063,8 @@ public class RenderKitUtils {
     }
 
     /**
-     * Returns whether any of the given pass-through attributes of the given element is to be delegated, which is what tells the writer that it must put the
-     * bootstrap ahead of that element.
+     * Returns whether any of the given pass-through attributes of the given element is to be delegated, which is what tells the writer that it must register
+     * handlers ahead of that element.
      *
      * @param elementName the name of the element being written
      * @param passThroughAttributes the pass-through attributes of the element being written
@@ -1078,6 +1090,33 @@ public class RenderKitUtils {
 
     private static String toLowerCase(String name) {
         return name.toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Returns a new token by which a delegated behavior event handler is registered. It is random, so that markup which did not come from the writer cannot
+     * name a registered handler.
+     *
+     * @return a new token
+     */
+    public static String newDelegatedBehaviorEventToken() {
+        byte[] bytes = new byte[DELEGATED_BEHAVIOR_EVENT_TOKEN_BYTES];
+        DELEGATED_BEHAVIOR_EVENT_TOKEN_RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    /**
+     * Returns the script which registers the given handler by the given token, for the bootstrap to run when the event is dispatched at the element carrying
+     * that token. The handler is the body of a function taking <code>event</code>, called with the element as <code>this</code>. It is put on its own line, so
+     * that one ending in a line comment does not comment out the closing brace, and every <code>&lt;/</code> and <code>&lt;!--</code> in it is escaped, so that
+     * it can neither end the script element nor keep it open past its end tag.
+     *
+     * @param token the token, as returned by {@link #newDelegatedBehaviorEventToken()}
+     * @param handler the handler
+     * @return the script which registers the given handler by the given token
+     */
+    public static String getDelegatedBehaviorEventRegistration(String token, String handler) {
+        return "(window." + DELEGATED_BEHAVIOR_EVENT_HANDLERS + "||(window." + DELEGATED_BEHAVIOR_EVENT_HANDLERS + "={}))['" + token + "']=function(event){\n"
+            + handler.replace("</", "<\\/").replace("<!--", "<\\!--") + "\n};";
     }
 
     /**

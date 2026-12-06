@@ -23,26 +23,41 @@
  *
  * The `load` and `error` of an element whose fetch of an external resource starts as the element is parsed can be
  * dispatched before any script following the element runs, so a handler for those cannot be attached to the element
- * afterwards. It is carried by the attribute instead and run from here. The listeners capture at the window because a
- * resource load event does not bubble.
+ * afterwards. The writer registers it instead, by a random token, from a script ahead of the element, and the element
+ * carries only that token. The listeners capture at the window because a resource load event does not bubble.
+ *
+ * The handler source is never read from the element, so markup which did not come from the writer cannot run script
+ * through such an attribute.
  */
 
-import { executeScriptWithNonce, getHead, getNonce, WindowAsDict } from "./faces/dom";
+import { WindowAsDict } from "./faces/dom";
 
 const ATTRIBUTE_PREFIX = "data-mojarra-on";
-const SLOT_PREFIX = "__mojarraDelegated";
-const INSTALLED_SLOT = SLOT_PREFIX + "Installed";
 
-const nonce = getNonce();
+// Must spell the same name as RenderKitUtils.DELEGATED_BEHAVIOR_EVENT_HANDLERS.
+const HANDLERS_SLOT = "__mojarraDelegatedHandlers";
+const INSTALLED_SLOT = "__mojarraDelegatedInstalled";
 
-// Distinct per invocation, so that a handler which synchronously dispatches another delegated event does not have its
-// own slots deleted by the nested run before it reads its result back.
-let slotSequence = 0;
+type DelegatedHandler = (this: Element, event: Event) => unknown;
 
 /**
- * Runs the script of the delegated behavior event attribute matching the given event, if its target carries one. The
- * script is evaluated through a nonce bearing script element rather than through `eval()`, so that it also runs under
- * a Content Security Policy, and is removed first so that it runs at most once.
+ * Takes the handler registered by the given token out of the registry, so that it runs at most once.
+ */
+function takeHandler(token: string): DelegatedHandler | undefined {
+    const handlers = (window as unknown as WindowAsDict)[HANDLERS_SLOT] as Record<string, DelegatedHandler> | undefined;
+
+    if (!handlers || !Object.prototype.hasOwnProperty.call(handlers, token)) {
+        return undefined;
+    }
+
+    const handler = handlers[token];
+    delete handlers[token];
+    return handler;
+}
+
+/**
+ * Runs the handler registered by the token of the delegated behavior event attribute matching the given event, if its
+ * target carries one. The attribute is removed first, so that it runs at most once.
  */
 function run(event: Event): void {
     const element = event.target as Element;
@@ -52,34 +67,11 @@ function run(event: Event): void {
         return;
     }
 
-    const script = element.getAttribute(name);
+    const token = element.getAttribute(name) as string;
     element.removeAttribute(name);
+    const handler = takeHandler(token);
 
-    const w = window as unknown as WindowAsDict;
-    const slot = SLOT_PREFIX + slotSequence++;
-    const thisSlot = slot + "This";
-    const eventSlot = slot + "Event";
-    const resultSlot = slot + "Result";
-    let result: unknown = undefined;
-
-    try {
-        w[thisSlot] = element;
-        w[eventSlot] = event;
-        // The handler body is put on its own line, as a handler ending in a line comment would otherwise comment out
-        // the closing brace of the function it is wrapped in.
-        executeScriptWithNonce(
-            getHead(),
-            "window." + resultSlot + " = (function(event) {\n" + script + "\n}).call(window." + thisSlot + ", window." + eventSlot + ");",
-            nonce);
-        result = w[resultSlot];
-    }
-    finally {
-        delete w[thisSlot];
-        delete w[eventSlot];
-        delete w[resultSlot];
-    }
-
-    if (result === false) {
+    if (typeof handler === "function" && handler.call(element, event) === false) {
         event.preventDefault();
     }
 }

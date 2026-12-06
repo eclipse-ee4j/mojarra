@@ -156,6 +156,10 @@ public class HtmlResponseWriter extends ResponseWriter {
     // that a response which is reset and rendered anew gets the bootstrap again.
     private boolean behaviorEventBootstrapWritten;
 
+    // The tokens by which the delegated behavior event handlers of the element being started are registered, keyed by
+    // the pass-through attribute name.
+    private Map<String, String> delegatedBehaviorEventTokens = Map.of();
+
     // Internal buffer for to store the result of String.getChars() for
     // values passed to the writer as String to reduce the overhead
     // of String.charAt(). This buffer will be grown, if necessary, to
@@ -175,6 +179,8 @@ public class HtmlResponseWriter extends ResponseWriter {
     private static final String STYLE_CDATA_START = "\n<![CDATA[\n";
     private static final String STYLE_CDATA_END = "\n]]>\n";
     private static final String BREAKCDATA = "]]><![CDATA[";
+    private static final String CDATA_END = "]]>";
+    private static final String CDATA_END_SPLIT = "]]" + BREAKCDATA + ">";
     private static final char[] ESCAPEDSINGLEBRACKET = ("]" + BREAKCDATA).toCharArray();
     private static final char[] ESCAPEDLT = ("&lt;" + BREAKCDATA).toCharArray();
     private static final char[] ESCAPEDSTART = ("&lt;" + BREAKCDATA + "![").toCharArray();
@@ -581,10 +587,8 @@ public class HtmlResponseWriter extends ResponseWriter {
 
         currentComponent = componentForElement;
         currentElementId = null;
-        Map<String, Object> passThroughAttrs = null;
-
         if (null != componentForElement) {
-            passThroughAttrs = componentForElement.getPassThroughAttributes(false);
+            Map<String, Object> passThroughAttrs = componentForElement.getPassThroughAttributes(false);
             if (null != passThroughAttrs && !passThroughAttrs.isEmpty()) {
                 Map<String, Object> combinedPassThroughAttrs = kind == ElementKind.SCRIPT
                     ? null
@@ -598,9 +602,8 @@ public class HtmlResponseWriter extends ResponseWriter {
         String elementName = pushElementName(name);
         currentElementName = elementName;
 
-        if (null != passThroughAttrs && !passThroughAttrs.isEmpty()) {
-            writeBehaviorEventBootstrapIfNecessary(elementName, passThroughAttrs);
-        }
+        delegatedBehaviorEventTokens = Map.of();
+        writeDelegatedBehaviorEventHandlersIfNecessary(elementName);
 
         writeStartTagOpen(elementName);
 
@@ -1129,13 +1132,14 @@ public class HtmlResponseWriter extends ResponseWriter {
      * {@code writeAttribute}/{@code writeURIAttribute} output in the rendered tag ({@code <el regular_attrs passthrough_attrs>}).
      */
     private void writePassThroughAttributesInline() throws IOException {
-        writePassthroughAttributes(passthroughAttributes);
+        writePassthroughAttributes(passthroughAttributes, delegatedBehaviorEventTokens);
     }
 
     /**
      * Write the given pass-through attributes onto the currently open start tag. A behavior event attribute, whose name starts with {@code on}, is written
      * without an inline handler where the runtime can still guarantee that its script runs on the event, in one of two ways. A delegated one is renamed to its
-     * {@value RenderKitUtils#DELEGATED_BEHAVIOR_EVENT_ATTRIBUTE_PREFIX} counterpart and picked up by the bootstrap which this writer has put ahead of it. Any
+     * {@value RenderKitUtils#DELEGATED_BEHAVIOR_EVENT_ATTRIBUTE_PREFIX} counterpart, which carries the token by which this writer has registered the handler
+     * ahead of the element. Only the pass-through attributes of the component of the element get such a token, so any other delegated one goes inline. Any
      * other is wired afterwards by {@code mojarra.ael()}, which locates its element by the component's client id and therefore needs the element to carry that
      * very id. An element which qualifies for neither gets the handler inline, as a handler which is dropped or attached too late is no handler at all.
      *
@@ -1144,6 +1148,10 @@ public class HtmlResponseWriter extends ResponseWriter {
      * @throws IllegalStateException if there is no currently open element
      */
     public void writePassthroughAttributes(Map<String, Object> attrs) throws IOException {
+        writePassthroughAttributes(attrs, Map.of());
+    }
+
+    private void writePassthroughAttributes(Map<String, Object> attrs, Map<String, String> tokens) throws IOException {
         if (attrs == null || attrs.isEmpty()) {
             return;
         }
@@ -1151,16 +1159,7 @@ public class HtmlResponseWriter extends ResponseWriter {
             throw new IllegalStateException("Cannot write passthrough attributes when there is no currently open element");
         }
         FacesContext context = FacesContext.getCurrentInstance();
-        Map<String, String> resolved = new LinkedHashMap<>(attrs.size());
-
-        for (Map.Entry<String, Object> entry : attrs.entrySet()) {
-            String val = getAttributeValue(context, entry.getValue());
-
-            if (val != null) {
-                resolved.put(entry.getKey(), val);
-            }
-        }
-
+        Map<String, String> resolved = resolvePassthroughAttributes(context, attrs, tokens);
         String elementId = resolved.containsKey("id") ? resolved.get("id") : currentElementId;
         boolean elementIsAddressable = context != null && currentComponent != null && elementId != null
             && elementId.equals(currentComponent.getClientId(context));
@@ -1174,11 +1173,11 @@ public class HtmlResponseWriter extends ResponseWriter {
 
             boolean delegated = RenderKitUtils.isDelegatedBehaviorEventAttribute(currentElementName, key);
 
-            if (delegated && behaviorEventBootstrapWritten) {
+            if (tokens.containsKey(entry.getKey())) {
                 writeURIAttributeIgnoringPassThroughAttributes(RenderKitUtils.getDelegatedBehaviorEventAttributeName(key), val, key, true);
             }
-            // A delegated attribute without its bootstrap goes inline: mojarra.ael() attaches after the element is
-            // parsed, which is too late for the very events which are delegated.
+            // A delegated attribute without a registered handler goes inline: mojarra.ael() attaches after the element
+            // is parsed, which is too late for the very events which are delegated.
             else if (!delegated && elementIsAddressable && RenderKitUtils.isBehaviorEventAttribute(key)) {
                 RenderKitUtils.addEventListener(context, currentComponent, key.substring(2), val);
             }
@@ -1189,17 +1188,71 @@ public class HtmlResponseWriter extends ResponseWriter {
     }
 
     /**
-     * Writes the behavior event bootstrap ahead of the element being started, when that element carries a delegated behavior event attribute and the bootstrap
-     * is not already in the response. It goes out as raw markup, as the element methods of this writer would touch the bookkeeping of the element being
-     * started.
+     * Resolves the given pass-through attributes to their values, taking the token in place of the value of each which has one.
      */
-    private void writeBehaviorEventBootstrapIfNecessary(String elementName, Map<String, Object> passThroughAttrs) throws IOException {
-        if (behaviorEventBootstrapWritten || !RenderKitUtils.hasDelegatedBehaviorEventAttribute(elementName, passThroughAttrs)) {
+    private Map<String, String> resolvePassthroughAttributes(FacesContext context, Map<String, Object> attrs, Map<String, String> tokens) {
+        Map<String, String> resolved = new LinkedHashMap<>(attrs.size());
+
+        for (Map.Entry<String, Object> entry : attrs.entrySet()) {
+            String token = tokens.get(entry.getKey());
+            String val = token != null ? token : getAttributeValue(context, entry.getValue());
+
+            if (val != null) {
+                resolved.put(entry.getKey(), val);
+            }
+        }
+
+        return resolved;
+    }
+
+    /**
+     * Writes a script ahead of the element being started for each of its delegated behavior event handlers, which registers that handler by a new token,
+     * preceded by a script holding the behavior event bootstrap when that is not already in the response. The element then carries only the tokens. Each has a
+     * script of its own, so that a handler which does not parse cannot take down another. All are marked independent, so that an ajax response runs them before
+     * the element goes live. They go out as raw markup, as the element methods of this writer would touch the bookkeeping of the element being started. Of
+     * names which differ only in case, only the first is registered, as they would end up as one attribute.
+     */
+    private void writeDelegatedBehaviorEventHandlersIfNecessary(String elementName) throws IOException {
+        if (passthroughAttributes == null || !RenderKitUtils.hasDelegatedBehaviorEventAttribute(elementName, passthroughAttributes)) {
             return;
         }
 
-        behaviorEventBootstrapWritten = true;
         FacesContext context = FacesContext.getCurrentInstance();
+        Map<String, String> tokens = new LinkedHashMap<>();
+        Map<String, String> registrations = new LinkedHashMap<>();
+
+        for (Map.Entry<String, Object> entry : passthroughAttributes.entrySet()) {
+            String name = entry.getKey();
+            String handler = RenderKitUtils.isDelegatedBehaviorEventAttribute(elementName, name) ? getAttributeValue(context, entry.getValue()) : null;
+            String delegatedName = handler != null ? RenderKitUtils.getDelegatedBehaviorEventAttributeName(name) : null;
+
+            if (delegatedName != null && !registrations.containsKey(delegatedName)) {
+                String token = RenderKitUtils.newDelegatedBehaviorEventToken();
+                tokens.put(name, token);
+                registrations.put(delegatedName, RenderKitUtils.getDelegatedBehaviorEventRegistration(token, handler));
+            }
+        }
+
+        if (tokens.isEmpty()) {
+            return;
+        }
+
+        if (!behaviorEventBootstrapWritten) {
+            writeIndependentScript(context, RenderKitUtils.getBehaviorEventBootstrap());
+            behaviorEventBootstrapWritten = true;
+        }
+
+        for (String registration : registrations.values()) {
+            writeIndependentScript(context, registration);
+        }
+
+        delegatedBehaviorEventTokens = tokens;
+    }
+
+    /**
+     * Writes the given script as raw markup in a script element which is marked independent and carries the current nonce.
+     */
+    private void writeIndependentScript(FacesContext context, CharSequence script) throws IOException {
         String nonce = context != null ? context.getApplication().getResourceHandler().getCurrentNonce(context) : null;
         // Both are recomputed at each use, and are set here for the CDATA writers below.
         boolean wasScript = isScript;
@@ -1209,6 +1262,7 @@ public class HtmlResponseWriter extends ResponseWriter {
 
         writer.write("<script ");
         writer.write(RenderKitUtils.INDEPENDENT_SCRIPT_ATTRIBUTE);
+        writer.write("=\"\"");
 
         if (context != null && !RenderKitUtils.isOutputHtml5Doctype(context)) {
             writer.write(" type=\"");
@@ -1228,7 +1282,8 @@ public class HtmlResponseWriter extends ResponseWriter {
         // The script is written as-is, so it needs the CDATA section itself, which the buffered path gets from
         // closeStartIfNecessary and endElement.
         writeCdataStartIfNecessary();
-        writer.write(RenderKitUtils.getBehaviorEventBootstrap());
+        String text = script.toString();
+        writer.write(isXhtml || writingCdata ? text.replace(CDATA_END, CDATA_END_SPLIT) : text);
         writeCdataEndIfNecessary();
         writer.write("</script>");
         isScript = wasScript;
