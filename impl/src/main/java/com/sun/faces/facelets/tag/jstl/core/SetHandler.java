@@ -17,13 +17,20 @@
 package com.sun.faces.facelets.tag.jstl.core;
 
 import java.io.IOException;
+import java.io.StringWriter;
+import java.io.UncheckedIOException;
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 
+import com.sun.faces.facelets.compiler.AbstractUIHandler;
+import com.sun.faces.facelets.el.ELText;
 import com.sun.faces.facelets.tag.TagHandlerImpl;
 
 import jakarta.el.ELContext;
 import jakarta.el.ValueExpression;
 import jakarta.faces.component.UIComponent;
+import jakarta.faces.context.FacesContext;
 import jakarta.faces.view.facelets.FaceletContext;
 import jakarta.faces.view.facelets.TagAttribute;
 import jakarta.faces.view.facelets.TagConfig;
@@ -61,16 +68,28 @@ public class SetHandler extends TagHandlerImpl {
     @Override
     public void apply(FaceletContext ctx, UIComponent parent) throws IOException {
 
-        StringBuilder bodyValue = new StringBuilder();
+        List<ELText> body = new ArrayList<>();
+        boolean bodyHasExpressions = false;
+        boolean bodyReproducible = true;
 
         Iterator iter = TagHandlerImpl.findNextByType(nextHandler, TextHandler.class);
         while (iter.hasNext()) {
             TextHandler text = (TextHandler) iter.next();
-            bodyValue.append(text.getText(ctx));
+
+            if (text instanceof AbstractUIHandler) {
+                ELText bound = ((AbstractUIHandler) text).getELText().apply(ctx.getExpressionFactory(), ctx);
+                body.add(bound);
+                bodyHasExpressions |= !bound.isLiteral();
+            } else {
+                body.add(new ELText(text.getText(ctx)));
+                bodyReproducible &= ELText.isLiteral(text.getText());
+            }
         }
 
+        String bodyValue = evaluate(body, ctx);
+
         // true if either a value in body or value attr
-        boolean valSet = bodyValue.length() > 0 || value != null && value.getValue().length() > 0;
+        boolean valSet = !bodyValue.isEmpty() || value != null && value.getValue().length() > 0;
 
         // Apply precedence algorithm for attributes. The JstlCoreTLV doesn't
         // seem to enforce much in the way of this, so I edburns needs to check
@@ -83,8 +102,14 @@ public class SetHandler extends TagHandlerImpl {
         if (value != null) {
             veObj = value.getValueExpression(ctx, Object.class);
         } else {
+            veObj = ctx.getExpressionFactory().createValueExpression(ctx.getFacesContext().getELContext(), bodyValue, Object.class);
 
-            veObj = ctx.getExpressionFactory().createValueExpression(ctx.getFacesContext().getELContext(), bodyValue.toString(), Object.class);
+            if (!bodyReproducible) {
+                markUnreproducibleBuild(ctx);
+            } else if (bodyHasExpressions) {
+                FacesContext facesContext = ctx.getFacesContext();
+                recordBuildTimeDecision(ctx, () -> evaluate(body, facesContext.getELContext()), bodyValue);
+            }
         }
 
         // Otherwise, if var is set, ignore the other attributes
@@ -170,5 +195,19 @@ public class SetHandler extends TagHandlerImpl {
 
     // Swallow children - if they're text, we've already handled them.
     protected void applyNextHandler(FaceletContext ctx, UIComponent c) {
+    }
+
+    private static String evaluate(List<ELText> body, ELContext context) {
+        StringWriter writer = new StringWriter();
+
+        try {
+            for (ELText text : body) {
+                text.write(writer, context);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+
+        return writer.toString();
     }
 }

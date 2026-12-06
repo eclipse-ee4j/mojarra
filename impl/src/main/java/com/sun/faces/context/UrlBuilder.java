@@ -285,7 +285,7 @@ class UrlBuilder {
      */
     static void appendClientWindow(FacesContext context, StringBuilder url, boolean hasQueryString, String encoding) {
         ClientWindow cw = context.getExternalContext().getClientWindow();
-        if (cw == null || !cw.isClientWindowRenderModeEnabled(context) || url.indexOf(ResponseStateManager.CLIENT_WINDOW_URL_PARAM) != -1) {
+        if (cw == null || !cw.isClientWindowRenderModeEnabled(context) || hasQueryParameter(url, ResponseStateManager.CLIENT_WINDOW_URL_PARAM)) {
             return;
         }
 
@@ -300,6 +300,25 @@ class UrlBuilder {
                 appendParameter(url, param.getKey(), param.getValue(), charset);
             }
         }
+    }
+
+    private static boolean hasQueryParameter(StringBuilder url, String name) {
+        int query = url.indexOf(String.valueOf(QUERY_STRING_SEPARATOR));
+        if (query == -1) {
+            return false;
+        }
+
+        int fragment = url.indexOf(String.valueOf(FRAGMENT_SEPARATOR), query);
+        int end = fragment == -1 ? url.length() : fragment;
+        String key = name + PARAMETER_NAME_VALUE_SEPARATOR;
+        for (int i = url.indexOf(key, query); i != -1 && i < end; i = url.indexOf(key, i + 1)) {
+            char previous = url.charAt(i - 1);
+            if (previous == QUERY_STRING_SEPARATOR || previous == PARAMETER_PAIR_SEPARATOR) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // --------------------------------------------------------- Private Methods

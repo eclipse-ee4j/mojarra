@@ -79,6 +79,11 @@ final class UITextHandler extends AbstractUIHandler {
     }
 
     @Override
+    public ELText getELText() {
+        return txt;
+    }
+
+    @Override
     public String getText(FaceletContext ctx) {
         Writer writer = new FastWriter(length);
         try {

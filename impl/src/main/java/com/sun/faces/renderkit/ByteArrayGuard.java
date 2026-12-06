@@ -58,9 +58,9 @@ public final class ByteArrayGuard {
     // Log instance for this class
     private static final Logger LOGGER = FacesLogger.RENDERKIT.getLogger();
 
-    private static final int MAC_LENGTH = 32;
+    static final int MAC_LENGTH = 32;
     private static final int KEY_LENGTH = 128;
-    private static final int IV_LENGTH = 16;
+    static final int IV_LENGTH = 16;
 
     private static final String KEY_ALGORITHM = "AES";
     private static final String CIPHER_CODE = "AES/CBC/PKCS5Padding";
@@ -128,6 +128,11 @@ public final class ByteArrayGuard {
      * @return Decrypted byte array.
      */
     public byte[] decrypt(FacesContext facesContext, byte[] bytes) {
+        if (bytes.length < MAC_LENGTH + IV_LENGTH) {
+            LOGGER.fine("Client state is too short to hold a MAC and an IV.");
+            return null;
+        }
+
         try {
             // Extract MAC
             byte[] macBytes = new byte[MAC_LENGTH];

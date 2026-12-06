@@ -143,6 +143,11 @@ public class RadioRenderer extends SelectManyCheckboxListRenderer implements Com
         if (newValue != null) {
             if (newValue.startsWith(prefix)) {
                 String submittedValue = newValue.substring(prefix.length());
+
+                if (!submittedValue.isEmpty() && isDisabledSelectItemValue(context, radio, submittedValue)) {
+                    submittedValue = NO_VALUE;
+                }
+
                 setSubmittedValue(radio, submittedValue);
                 if (logger.isLoggable(Level.FINE)) {
                     logger.fine("submitted value for UISelectOne group component " + radio.getId() + " after decoding " + submittedValue);
@@ -201,13 +206,17 @@ public class RadioRenderer extends SelectManyCheckboxListRenderer implements Com
         }
     }
 
+    static boolean isGroupInputDisabled(UISelectOne radio, SelectItem item) {
+        return item.isDisabled() || (radio instanceof HtmlSelectOneRadio ? ((HtmlSelectOneRadio) radio).isDisabled() : Util.componentIsDisabled(radio));
+    }
+
     private void encodeGroupInput(FacesContext context, UISelectOne radio, UIComponent inputComponent, Group group, SelectItem currentItem)
             throws IOException {
         String clientId = radio.getClientId(context);
         Object itemValue = currentItem.getValue();
         Converter<?> converter = radio.getConverter();
         boolean checked = isChecked(context, radio, itemValue);
-        boolean disabled = radio instanceof HtmlSelectOneRadio ? ((HtmlSelectOneRadio) radio).isDisabled() : Util.componentIsDisabled(radio);
+        boolean disabled = isGroupInputDisabled(radio, currentItem);
 
         ResponseWriter writer = context.getResponseWriter();
         assert writer != null;

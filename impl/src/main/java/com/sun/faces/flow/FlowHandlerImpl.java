@@ -288,14 +288,26 @@ public class FlowHandlerImpl extends FlowHandler {
                     flowCallNode = sourceFlow.getFlowCall(targetFlow);
                 }
             } else {
-                String maxReturnDepthStr = requestParamMap.get(FLOW_RETURN_DEPTH_PARAM_NAME);
-                int maxReturnDepth = Integer.parseInt(maxReturnDepthStr);
-                FlowDeque<Flow> flowStack = getFlowStack(context);
-                flowStack.setMaxReturnDepth(context, maxReturnDepth);
+                Integer maxReturnDepth = parseReturnDepth(requestParamMap.get(FLOW_RETURN_DEPTH_PARAM_NAME));
+                if (maxReturnDepth != null) {
+                    getFlowStack(context).setMaxReturnDepth(context, maxReturnDepth);
+                }
             }
 
             fh.transition(context, sourceFlow, targetFlow, flowCallNode, context.getViewRoot().getViewId());
 
+        }
+    }
+
+    private static Integer parseReturnDepth(String returnDepth) {
+        if (returnDepth == null) {
+            return null;
+        }
+
+        try {
+            return Integer.valueOf(returnDepth);
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
 

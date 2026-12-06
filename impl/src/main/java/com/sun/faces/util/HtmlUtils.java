@@ -426,7 +426,7 @@ public class HtmlUtils {
      * <p>Range-emit strategy: walk the input character by character, tracking the start of the
      * current safe run, and bulk-write safe runs to the underlying Writer instead of dispatching
      * a single {@code out.write(ch)} per character. The safe-run check is one bounds-check plus
-     * two exclusions ({@code ch > 32 && ch < 127 && ch != '"' && ch != '?'}). Inputs consisting
+     * four exclusions ({@code "}, {@code ?}, {@code <} and {@code >}). Inputs consisting
      * entirely of unreserved ASCII (the common case) collapse to a single underlying write.
      *
      * <p>For chars outside the safe run:
@@ -435,7 +435,7 @@ public class HtmlUtils {
      *       {@link #encodeURIString(Writer, char[], String, int, int)} using {@code queryEncoding}
      *       and returns.</li>
      *   <li>{@code "} -- escaped to {@code %22} (HTML attribute value safety).</li>
-     *   <li>{@code ch < 33} or {@code ch > 126} -- percent-encoded through UTF-8.</li>
+     *   <li>{@code <}, {@code >}, {@code ch < 33} or {@code ch > 126} -- percent-encoded through UTF-8.</li>
      * </ul>
      *
      * <p>Importantly, {@code %} is NOT encoded: encoding it would double-encode anything already
@@ -458,7 +458,7 @@ public class HtmlUtils {
         for (int i = start; i < end; i++) {
             char ch = textBuff[i];
 
-            if (ch > 32 && ch < 127 && ch != '"' && ch != '?') {
+            if (ch > 32 && ch < 127 && ch != '"' && ch != '?' && ch != '<' && ch != '>') {
                 continue;
             }
 

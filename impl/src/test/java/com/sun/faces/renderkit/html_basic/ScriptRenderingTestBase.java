@@ -40,6 +40,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import jakarta.faces.application.Application;
+import jakarta.faces.application.ProjectStage;
 import jakarta.faces.application.ResourceHandler;
 import jakarta.faces.application.ViewHandler;
 import jakarta.faces.component.UIComponent;
@@ -198,6 +199,7 @@ abstract class ScriptRenderingTestBase {
         when(viewHandler.getActionURL(context, "/page.xhtml")).thenReturn(actionURL);
         ResponseWriter writer = mock(ResponseWriter.class);
         when(context.getResponseWriter()).thenReturn(writer);
+        when(context.isProjectStage(ProjectStage.Development)).thenReturn(true);
         UIDebug debug = new UIDebug();
         debug.setHotkey(hotkey);
 

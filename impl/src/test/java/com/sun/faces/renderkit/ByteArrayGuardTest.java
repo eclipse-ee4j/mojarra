@@ -27,9 +27,12 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import com.sun.faces.junit.ConcurrentCalls;
 import com.sun.faces.junit.LogRecords;
@@ -90,6 +93,19 @@ class ByteArrayGuardTest {
         String message = warnings.get(0).getMessage();
         assertTrue(message.startsWith("MAC did not verify!"), message);
         assertTrue(message.contains("faces/ClientSideSecretKey"), message);
+    }
+
+    /**
+     * A state which is too short to hold the MAC and the IV is any client's input, and is rejected like any other state which fails the MAC check.
+     */
+    @ParameterizedTest
+    @MethodSource("tooShortLengths")
+    void stateTooShortForMacAndIvIsRejected(int length) {
+        assertNull(new ByteArrayGuard().decrypt(context, new byte[length]));
+    }
+
+    static IntStream tooShortLengths() {
+        return IntStream.of(0, 1, ByteArrayGuard.MAC_LENGTH + ByteArrayGuard.IV_LENGTH - 1);
     }
 
     /**

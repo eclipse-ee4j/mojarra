@@ -35,6 +35,7 @@ import static java.util.Collections.emptyList;
 import static java.util.logging.Level.FINE;
 import static java.util.logging.Level.FINEST;
 import static java.util.logging.Level.SEVERE;
+import static jakarta.servlet.http.HttpServletResponse.SC_NOT_FOUND;
 
 import java.beans.FeatureDescriptor;
 import java.io.EOFException;
@@ -1742,6 +1743,20 @@ public class Util {
      */
     public static String urlDecode(String string, String encoding) {
         return URLDecoder.decode(string, Charset.forName(encoding));
+    }
+
+    /**
+     * Answers the current request with 404 Not Found and completes the response.
+     *
+     * @param context the involved faces context
+     */
+    public static void sendNotFound(FacesContext context) {
+        try {
+            context.getExternalContext().responseSendError(SC_NOT_FOUND, null);
+        } catch (IOException e) {
+            throw new FacesException(e);
+        }
+        context.responseComplete();
     }
 
     public static boolean isConnectionAbort(IOException ioe) {

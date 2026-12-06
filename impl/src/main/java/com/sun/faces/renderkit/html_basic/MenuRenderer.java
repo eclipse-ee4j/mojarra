@@ -50,6 +50,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -984,11 +985,11 @@ public class MenuRenderer extends HtmlBasicInputRenderer {
             String newValues[] = requestParameterValuesMap.get(clientId);
 
             if (newValues != null && newValues.length > 0) {
-                Set<String> disabledSelectItemValues = getDisabledSelectItemValues(context, component);
+                DisabledSelectItemValues disabledSelectItemValues = new DisabledSelectItemValues(context, component);
                 if (!disabledSelectItemValues.isEmpty()) {
                     List<String> newValuesList = new ArrayList<>(Arrays.asList(newValues));
 
-                    if (newValuesList.removeAll(disabledSelectItemValues)) {
+                    if (newValuesList.removeIf(disabledSelectItemValues::isSelectedBy)) {
                         newValues = newValuesList.toArray(new String[newValuesList.size()]);
                     }
                 }
@@ -1016,8 +1017,7 @@ public class MenuRenderer extends HtmlBasicInputRenderer {
             String newValue = requestParameterMap.get(clientId);
 
             if (newValue != null && !newValue.isEmpty()) {
-                Set<String> disabledSelectItemValues = getDisabledSelectItemValues(context, component);
-                if (disabledSelectItemValues.contains(newValue)) {
+                if (isDisabledSelectItemValue(context, component, newValue)) {
                     newValue = NO_VALUE;
                 }
             }
@@ -1034,14 +1034,89 @@ public class MenuRenderer extends HtmlBasicInputRenderer {
         }
     }
 
-    private Set<String> getDisabledSelectItemValues(FacesContext context, UIComponent component) {
-        Set<String> disabledSelectItemValues = new HashSet<>(2);
-        RenderKitUtils.getSelectItems(context, component).forEachRemaining(selectItem -> {
-            if (selectItem.isDisabled()) {
-                disabledSelectItemValues.add(getFormattedValue(context, component, selectItem.getValue()));
+    /**
+     * Returns whether the given submitted value selects a disabled item of the given component: an item which is
+     * disabled itself, or which is in a disabled group. The submitted value selects an item when it equals the item
+     * value as formatted for rendering, or when it converts to the item value.
+     *
+     * @param context the {@link FacesContext} for the current request
+     * @param component the select component
+     * @param submittedValue the submitted value
+     * @return whether the given submitted value selects a disabled item
+     */
+    protected boolean isDisabledSelectItemValue(FacesContext context, UIComponent component, String submittedValue) {
+        return new DisabledSelectItemValues(context, component).isSelectedBy(submittedValue);
+    }
+
+    /**
+     * The values of the disabled items of a select component, collected once per decode, both as formatted for
+     * rendering and as they are, together with the converters which turn a submitted value into an item value.
+     */
+    private final class DisabledSelectItemValues {
+
+        private final FacesContext context;
+        private final UIComponent component;
+        private final List<Object> values = new ArrayList<>(2);
+        private final Set<String> formattedValues = new HashSet<>(2);
+        private final Collection<Converter<?>> converters;
+
+        DisabledSelectItemValues(FacesContext context, UIComponent component) {
+            this.context = context;
+            this.component = component;
+            collectDisabledSelectItemValues(RenderKitUtils.getSelectItems(context, component), false, values);
+            Converter<?> componentConverter = ((ValueHolder) component).getConverter();
+            Map<Class<?>, Converter<?>> convertersByType = new HashMap<>(2);
+
+            for (Object value : values) {
+                formattedValues.add(getFormattedValue(context, component, value, componentConverter));
+
+                if (componentConverter == null && value != null && !(value instanceof String)) {
+                    convertersByType.computeIfAbsent(value.getClass(), type -> getConverterForClass(type, context));
+                }
             }
-        });
-        return disabledSelectItemValues;
+
+            converters = componentConverter != null && !values.isEmpty() ? List.of(componentConverter) : convertersByType.values();
+        }
+
+        boolean isEmpty() {
+            return values.isEmpty();
+        }
+
+        boolean isSelectedBy(String submittedValue) {
+            if (formattedValues.contains(submittedValue)) {
+                return true;
+            }
+
+            for (Converter<?> converter : converters) {
+                try {
+                    if (values.contains(converter.getAsObject(context, component, submittedValue))) {
+                        return true;
+                    }
+                } catch (ConverterException e) {
+                    continue;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    private static void collectDisabledSelectItemValues(Iterator<SelectItem> selectItems, boolean groupDisabled,
+            List<Object> disabledSelectItemValues) {
+        while (selectItems.hasNext()) {
+            SelectItem selectItem = selectItems.next();
+            boolean disabled = groupDisabled || selectItem.isDisabled();
+
+            if (selectItem instanceof SelectItemGroup) {
+                SelectItem[] groupItems = ((SelectItemGroup) selectItem).getSelectItems();
+
+                if (groupItems != null) {
+                    collectDisabledSelectItemValues(Arrays.asList(groupItems).iterator(), disabled, disabledSelectItemValues);
+                }
+            } else if (disabled) {
+                disabledSelectItemValues.add(selectItem.getValue());
+            }
+        }
     }
 
     private boolean isNoValueOrNull(String newValue, UIComponent component) {

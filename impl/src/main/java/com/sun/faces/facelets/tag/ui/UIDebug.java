@@ -16,6 +16,8 @@
 
 package com.sun.faces.facelets.tag.ui;
 
+import static jakarta.faces.application.ProjectStage.Development;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -75,7 +77,7 @@ public final class UIDebug extends UIComponentBase {
     @Override
     public void encodeBegin(FacesContext facesContext) throws IOException {
 
-        if (isRendered()) {
+        if (isRendered() && facesContext.isProjectStage(Development)) {
             pushComponentToEL(facesContext, this);
             String actionId = facesContext.getApplication().getViewHandler().getActionURL(facesContext, facesContext.getViewRoot().getViewId());
 
@@ -139,7 +141,7 @@ public final class UIDebug extends UIComponentBase {
 
     public static boolean debugRequest(FacesContext faces) {
         String id = faces.getExternalContext().getRequestParameterMap().get(KEY);
-        if (id != null) {
+        if (id != null && faces.isProjectStage(Development)) {
             Object resp = faces.getExternalContext().getResponse();
             if (!faces.getResponseComplete() && resp instanceof HttpServletResponse) {
                 try {

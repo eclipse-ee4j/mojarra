@@ -18,6 +18,7 @@ package com.sun.faces.facelets.compiler;
 
 import java.io.IOException;
 
+import com.sun.faces.facelets.el.ELText;
 import com.sun.faces.facelets.tag.faces.ComponentSupport;
 
 import jakarta.faces.component.UIComponent;
@@ -51,6 +52,11 @@ final class UILiteralTextHandler extends AbstractUIHandler {
     @Override
     public String getText() {
         return txtString;
+    }
+
+    @Override
+    public ELText getELText() {
+        return new ELText(txtString);
     }
 
     @Override

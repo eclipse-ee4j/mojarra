@@ -3147,7 +3147,14 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
 
 
                 if (responseType.nodeName === "redirect") {
-                    window.location = responseType.getAttribute("url");
+                    var redirectUrl = responseType.getAttribute("url");
+                    var redirectLink = document.createElement("a");
+                    redirectLink.href = redirectUrl;
+                    if (redirectLink.protocol === "javascript:") {
+                        sendError(request, context, "malformedXML", "Redirect to a javascript URL is not allowed.");
+                        return;
+                    }
+                    window.location = redirectUrl;
                     return;
                 }
 
@@ -3476,7 +3483,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
 
         // Private static fields ------------------------------------------------------------------------------------------
 
-        var sockets = {};
+        var sockets = Object.create(null);
         var self = {};
 
         // Private constructor functions ----------------------------------------------------------------------------------
@@ -3525,7 +3532,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                 socket.onmessage = function(event) {
                     var message = JSON.parse(event.data).data;
                     onmessage(message, channel, event);
-                    var functions = behaviors[message];
+                    var functions = Object.prototype.hasOwnProperty.call(behaviors, message) ? behaviors[message] : null;
 
                     if (functions && functions.length) {
                         for (var i = 0; i < functions.length; i++) {

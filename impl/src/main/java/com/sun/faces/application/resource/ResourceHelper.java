@@ -37,6 +37,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.Predicate;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
@@ -294,21 +295,43 @@ public abstract class ResourceHelper {
      * @return the latest version or if no version can be detected, otherwise this method returns <code>null</code>
      */
     protected VersionInfo getVersion(Collection<String> resourcePaths, boolean isResource) {
+        return getLatestVersion(resourcePaths, isResource, version -> true);
+    }
 
-        List<VersionInfo> versionedPaths = new ArrayList<>(resourcePaths.size());
-        for (String p : resourcePaths) {
-            VersionInfo vp = getVersion(p, isResource);
-            if (vp != null) {
-                versionedPaths.add(vp);
+    /**
+     * Returns the latest version of the given resource. A version file with a file extension only counts when that
+     * extension is the one of the resource name, so that a version file of an excluded kind is never served as the
+     * resource.
+     *
+     * @param resourcePaths the paths of the version files of the resource
+     * @param resourceName the name of the resource
+     * @return the latest version, or <code>null</code> if there is none
+     */
+    protected VersionInfo getResourceVersion(Collection<String> resourcePaths, String resourceName) {
+        String resourceExtension = getExtension(resourceName);
+        return getLatestVersion(resourcePaths, true, version -> version.getExtension() == null || version.getExtension().equals(resourceExtension));
+    }
+
+    private VersionInfo getLatestVersion(Collection<String> paths, boolean isResource, Predicate<VersionInfo> accepted) {
+        List<VersionInfo> versions = new ArrayList<>(paths.size());
+        for (String path : paths) {
+            VersionInfo version = getVersion(path, isResource);
+            if (version != null && accepted.test(version)) {
+                versions.add(version);
             }
         }
-        VersionInfo version = null;
-        if (!versionedPaths.isEmpty()) {
-            Collections.sort(versionedPaths);
-            version = versionedPaths.get(versionedPaths.size() - 1);
-        }
-        return version;
 
+        if (versions.isEmpty()) {
+            return null;
+        }
+
+        Collections.sort(versions);
+        return versions.get(versions.size() - 1);
+    }
+
+    private static String getExtension(String resourceName) {
+        int extensionStart = resourceName.lastIndexOf('.');
+        return extensionStart > resourceName.lastIndexOf('/') ? resourceName.substring(extensionStart + 1) : null;
     }
 
     /**

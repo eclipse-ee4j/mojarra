@@ -210,7 +210,7 @@ public class WebappResourceHelper extends ResourceHelper {
             }
         } else {
             // ok, subdirectories exist, so find the latest 'version' directory
-            VersionInfo version = getVersion(resourcePaths, true);
+            VersionInfo version = getResourceVersion(resourcePaths, resourceName);
             if (version == null && LOGGER.isLoggable(Level.WARNING)) {
                 LOGGER.log(Level.WARNING, "faces.application.resource.unable_to_determine_resource_version.", resourceName);
             }

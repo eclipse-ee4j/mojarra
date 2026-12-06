@@ -27,6 +27,7 @@ import static com.sun.faces.util.Util.getFirstWildCardMappingToFacesServlet;
 import static com.sun.faces.util.Util.getViewHandler;
 import static com.sun.faces.util.Util.isViewIdExactMappedToFacesServlet;
 import static com.sun.faces.util.Util.notNull;
+import static jakarta.faces.FactoryFinder.RENDER_KIT_FACTORY;
 import static jakarta.faces.FactoryFinder.VIEW_DECLARATION_LANGUAGE_FACTORY;
 import static jakarta.faces.push.PushContext.URI_PREFIX;
 import static jakarta.faces.render.RenderKitFactory.HTML_BASIC_RENDER_KIT;
@@ -66,11 +67,11 @@ import jakarta.faces.component.UIViewParameter;
 import jakarta.faces.component.UIViewRoot;
 import jakarta.faces.context.ExternalContext;
 import jakarta.faces.context.FacesContext;
+import jakarta.faces.render.RenderKitFactory;
 import jakarta.faces.view.ViewDeclarationLanguage;
 import jakarta.faces.view.ViewDeclarationLanguageFactory;
 import jakarta.faces.view.ViewMetadata;
 import jakarta.servlet.http.HttpServletMapping;
-import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * This {@link ViewHandler} implementation handles the Facelets VDL-based views.
@@ -226,6 +227,11 @@ public class MultiViewHandler extends ViewHandler {
 
         String result = RENDER_KIT_ID_PARAM.getValue(context);
 
+        if (result != null && !isKnownRenderKitId(result)) {
+            LOGGER.fine("Ignoring the render kit id request parameter, because it names no known render kit");
+            result = null;
+        }
+
         if (result == null) {
             if (null == (result = context.getApplication().getDefaultRenderKitId())) {
                 result = HTML_BASIC_RENDER_KIT;
@@ -233,6 +239,19 @@ public class MultiViewHandler extends ViewHandler {
         }
 
         return result;
+    }
+
+    private static boolean isKnownRenderKitId(String renderKitId) {
+        RenderKitFactory renderKitFactory = (RenderKitFactory) FactoryFinder.getFactory(RENDER_KIT_FACTORY);
+        Iterator<String> renderKitIds = renderKitFactory.getRenderKitIds();
+
+        while (renderKitIds.hasNext()) {
+            if (renderKitIds.next().equals(renderKitId)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -635,18 +654,13 @@ public class MultiViewHandler extends ViewHandler {
 
     /**
      * <p>
-     * Send {@link HttpServletResponse#SC_NOT_FOUND} (404) to the client.
+     * Send 404 Not Found to the client.
      * </p>
      *
      * @param context the {@link FacesContext} for the current request
      */
     protected void send404Error(FacesContext context) {
-        try {
-            context.responseComplete();
-            context.getExternalContext().responseSendError(HttpServletResponse.SC_NOT_FOUND, "");
-        } catch (IOException ioe) {
-            throw new FacesException(ioe);
-        }
+        Util.sendNotFound(context);
     }
 
     // --------------------------------------------------------- Private Methods

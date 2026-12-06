@@ -44,7 +44,6 @@ import com.sun.faces.RIConstants;
 import com.sun.faces.application.ApplicationAssociate;
 import com.sun.faces.application.resource.ResourceHandlerImpl;
 import com.sun.faces.config.WebConfiguration;
-import com.sun.faces.el.ELUtils;
 import com.sun.faces.facelets.util.DevTools;
 import com.sun.faces.renderkit.html_basic.ScriptRenderer;
 import com.sun.faces.util.FacesLogger;
@@ -578,11 +577,15 @@ public class RenderKitUtils {
 
         ClientBehaviorContext behaviorContext = ClientBehaviorContext.createClientBehaviorContext(context, component, "action", submitTarget, params);
         AjaxBehavior behavior = (AjaxBehavior) context.getApplication().createBehavior(AjaxBehavior.BEHAVIOR_ID);
-        mapAttributes(component, behavior, "execute", "render", "onerror", "onevent", "resetValues");
+        mapAttributes(context, component, behavior, "execute", "render", "onerror", "onevent", "resetValues");
         renderScript(context, component, null, behavior.getScript(behaviorContext));
     }
 
-    private static void mapAttributes(UIComponent component, AjaxBehavior behavior, String... attributeNames) {
+    /**
+     * Copies the given attributes of the given component onto the given behavior. A value expression is copied as is, and any other value as a literal, so
+     * that a value which merely looks like an expression is never evaluated.
+     */
+    static void mapAttributes(FacesContext context, UIComponent component, AjaxBehavior behavior, String... attributeNames) {
         for (String attributeName : attributeNames) {
             ValueExpression binding = component.getValueExpression(attributeName);
 
@@ -590,7 +593,7 @@ public class RenderKitUtils {
                 Object value = component.getAttributes().get(attributeName);
 
                 if (value != null) {
-                    binding = ELUtils.createValueExpression(value.toString(), value.getClass());
+                    binding = context.getApplication().getExpressionFactory().createValueExpression(value, value.getClass());
                 }
             }
 

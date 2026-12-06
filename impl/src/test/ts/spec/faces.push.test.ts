@@ -124,6 +124,14 @@ describe("faces.push.init", () => {
         expect(lastWS().url).toBe("ws://localhost/push/a");
     });
 
+    test("creates socket for clientId named after an Object.prototype member", () => {
+        for (const clientId of ["constructor", "toString", "__proto__"]) {
+            push().init(clientId, "ws://localhost/push", "ch1", null, null, null, null, {}, false);
+            expect(() => push().open(clientId)).not.toThrow();
+        }
+        expect(wsInstances.length).toBe(3);
+    });
+
     test("autoconnect=true opens socket immediately", () => {
         push().init("auto1", "ws://localhost/push", "ch1", null, null, null, null, {}, true);
         expect(wsInstances.length).toBe(1);
@@ -334,6 +342,21 @@ describe("faces.push: behaviors", () => {
         lastWS().simulateOpen();
         lastWS().simulateMessage("delete");
 
+        expect(called).toEqual([]);
+    });
+
+    test("message named after an Object.prototype member invokes no behavior", () => {
+        const called: string[] = [];
+        const behaviors = {
+            update: [() => called.push("update")],
+        };
+        push().init("beh4", "ws://localhost/push", "ch1", null, null, null, null, behaviors, false);
+        push().open("beh4");
+        lastWS().simulateOpen();
+
+        for (const message of ["constructor", "hasOwnProperty", "toString", "__proto__"]) {
+            expect(() => lastWS().simulateMessage(message)).not.toThrow();
+        }
         expect(called).toEqual([]);
     });
 

@@ -101,6 +101,22 @@ class ClientWindowUrlEncodingTest {
     }
 
     @Test
+    void appendClientWindowAppendsIdWhenParamNameIsOnlyASubstring() {
+        when(clientWindow.getId()).thenReturn("id");
+
+        assertEquals("/page.xhtml?q=xjfwidx&jfwid=id", appendClientWindow("/page.xhtml?q=xjfwidx", true));
+        assertEquals("/page.xhtml?myjfwid=1&jfwid=id", appendClientWindow("/page.xhtml?myjfwid=1", true));
+        assertEquals("/jfwid=/page.xhtml?jfwid=id", appendClientWindow("/jfwid=/page.xhtml", false));
+    }
+
+    @Test
+    void appendClientWindowSkipsUrlWhichAlreadyHasIdAfterOtherParams() {
+        when(clientWindow.getId()).thenReturn(MALICIOUS_ID);
+
+        assertEquals("/page.xhtml?a=1&jfwid=id", appendClientWindow("/page.xhtml?a=1&jfwid=id", true));
+    }
+
+    @Test
     void appendClientWindowSkipsWhenRenderModeIsDisabled() {
         when(clientWindow.getId()).thenReturn(MALICIOUS_ID);
         when(clientWindow.isClientWindowRenderModeEnabled(facesContext)).thenReturn(false);

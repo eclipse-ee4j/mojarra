@@ -451,6 +451,16 @@ class HtmlUtilsTest {
     }
 
     @Test
+    void writeURL_angleBracketsInPathPercentEncoded() throws IOException {
+        assertEquals("/p/%3Cb%3Ex%3C/b%3E.xhtml", writeURL("/p/<b>x</b>.xhtml"));
+    }
+
+    @Test
+    void writeURL_angleBracketsInFragmentWithoutQueryPercentEncoded() throws IOException {
+        assertEquals("/p.xhtml#%3Cb%3Ex%3C/b%3E", writeURL("/p.xhtml#<b>x</b>"));
+    }
+
+    @Test
     void writeURL_utf8NonAsciiPercentEncoded() throws IOException {
         // U+00E9 (é) = UTF-8 0xC3 0xA9 → %C3%A9
         assertEquals("/caf%C3%A9", writeURL("/café"));

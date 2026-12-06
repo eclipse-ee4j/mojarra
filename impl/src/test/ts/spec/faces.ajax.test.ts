@@ -935,6 +935,18 @@ describe("faces.ajax.response", () => {
         expect(errors[0].errorMessage).toBe("Something went wrong");
     });
 
+    test("redirect to a javascript URL fires malformedXML instead of navigating", () => {
+        for (const url of ["javascript:void 0", " JaVa&#9;ScRiPt:void 0"]) {
+            const errors: Record<string, unknown>[] = [];
+            ajax().request(button, null, { onerror: (data: Record<string, unknown>) => errors.push(data) });
+            const xml = `<?xml version="1.0" encoding="UTF-8"?><partial-response id="testForm"><redirect url="${url}"/></partial-response>`;
+            lastXHR().respond(200, "", xml);
+
+            expect(errors.length).toBe(1);
+            expect(errors[0].status).toBe("malformedXML");
+        }
+    });
+
     test("success event is fired after processing changes", () => {
         const events: Record<string, unknown>[] = [];
         ajax().request(button, null, { onevent: (data: Record<string, unknown>) => events.push(data) });

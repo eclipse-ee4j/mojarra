@@ -441,7 +441,7 @@ public class ClientSideStateHelper extends StateHelper {
      */
     protected void init() {
 
-        if (webConfig.canProcessJndiEntries() && !isClientStateEncryptionDisabled()) {
+        if (!isClientStateEncryptionDisabled()) {
             guard = new ByteArrayGuard();
         } else {
             if (LOGGER.isLoggable(Level.FINE)) {

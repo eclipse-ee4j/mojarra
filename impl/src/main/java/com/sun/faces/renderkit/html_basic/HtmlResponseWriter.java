@@ -152,6 +152,7 @@ public class HtmlResponseWriter extends ResponseWriter {
     private char[] textBuffer = new char[128];
 
     private char[] charHolder = new char[1];
+    private char lastScriptOrStyleTextChar;
 
     private Deque<String> elementNames;
 
@@ -356,6 +357,9 @@ public class HtmlResponseWriter extends ResponseWriter {
                     isScriptInAttributeValueEnabled, disableUnicodeEscaping, isPartial);
             responseWriter.dontEscape = dontEscape;
             responseWriter.writingCdata = writingCdata;
+            responseWriter.withinScript = withinScript;
+            responseWriter.withinStyle = withinStyle;
+            responseWriter.lastScriptOrStyleTextChar = lastScriptOrStyleTextChar;
             return responseWriter;
 
         } catch (FacesException e) {
@@ -402,6 +406,7 @@ public class HtmlResponseWriter extends ResponseWriter {
         }
 
         ElementKind kind = ElementKind.of(name);
+        lastScriptOrStyleTextChar = 0;
 
         // Keep track when we are exiting a script or style element for escaping purposes.
         if (kind == ElementKind.SCRIPT) {
@@ -582,6 +587,7 @@ public class HtmlResponseWriter extends ResponseWriter {
         closeStartIfNecessary();
         isScriptOrStyle(kind);
         scriptOrStyleSrc = false;
+        lastScriptOrStyleTextChar = 0;
         if (kind == ElementKind.CDATA) {
             isCdata = true;
             startCDATA();
@@ -655,30 +661,50 @@ public class HtmlResponseWriter extends ResponseWriter {
     public void write(char[] cbuf) throws IOException {
         closeStartIfNecessary();
         writer.write(cbuf);
+
+        if (dontEscape && cbuf.length > 0) {
+            lastScriptOrStyleTextChar = cbuf[cbuf.length - 1];
+        }
     }
 
     @Override
     public void write(int c) throws IOException {
         closeStartIfNecessary();
         writer.write(c);
+
+        if (dontEscape) {
+            lastScriptOrStyleTextChar = (char) c;
+        }
     }
 
     @Override
     public void write(String str) throws IOException {
         closeStartIfNecessary();
         writer.write(str);
+
+        if (dontEscape && !str.isEmpty()) {
+            lastScriptOrStyleTextChar = str.charAt(str.length() - 1);
+        }
     }
 
     @Override
     public void write(char[] cbuf, int off, int len) throws IOException {
         closeStartIfNecessary();
         writer.write(cbuf, off, len);
+
+        if (dontEscape && len > 0) {
+            lastScriptOrStyleTextChar = cbuf[off + len - 1];
+        }
     }
 
     @Override
     public void write(String str, int off, int len) throws IOException {
         closeStartIfNecessary();
         writer.write(str, off, len);
+
+        if (dontEscape && len > 0) {
+            lastScriptOrStyleTextChar = str.charAt(off + len - 1);
+        }
     }
 
     /**
@@ -799,12 +825,7 @@ public class HtmlResponseWriter extends ResponseWriter {
         closeStartIfNecessary();
         
         if (dontEscape) {
-            if (writingCdata) {
-                charHolder[0] = text;
-                writeUnescapedCData(charHolder, 0, 1);
-            } else {
-                writer.write(text);
-            }
+            writeScriptOrStyleText(String.valueOf(text));
         } else if (isPartial || !writingCdata) {
             charHolder[0] = text;
             HtmlUtils.writeText(writer, escapeUnicode, escapeIso, charHolder, isPartial);
@@ -842,11 +863,7 @@ public class HtmlResponseWriter extends ResponseWriter {
         if (text.length == 0) return;
 
         if (dontEscape) {
-            if (writingCdata) {
-                writeUnescapedCData(text, 0, text.length);
-            } else {
-                writer.write(text);
-            }
+            writeScriptOrStyleText(new String(text));
         } else if (isPartial || !writingCdata) {
             HtmlUtils.writeText(writer, escapeUnicode, escapeIso, text, isPartial);
         } else { // if writingCdata
@@ -881,11 +898,7 @@ public class HtmlResponseWriter extends ResponseWriter {
         if (textStr.length() == 0) return;
 
         if (dontEscape) {
-            if (writingCdata && !textStr.isEmpty()) {
-                writeUnescapedCData(textStr.toCharArray(), 0, textStr.length());
-            } else {
-                writer.write(textStr);
-            }
+            writeScriptOrStyleText(textStr);
         } else if (isPartial || !writingCdata) {
             ensureTextBufferCapacity(textStr);
             HtmlUtils.writeText(writer, escapeUnicode, escapeIso, textStr, textBuffer, isPartial);
@@ -944,11 +957,7 @@ public class HtmlResponseWriter extends ResponseWriter {
         }
 
         if (dontEscape) {
-            if (writingCdata) {
-                writeUnescapedCData(text, off, len);
-            } else {
-                writer.write(text, off, len);
-            }
+            writeScriptOrStyleText(new String(text, off, len));
         } else if (isPartial || !writingCdata) {
             HtmlUtils.writeText(writer, escapeUnicode, escapeIso, text, off, len, isPartial);
         } else { // if (writingCdata)
@@ -1357,6 +1366,59 @@ public class HtmlResponseWriter extends ResponseWriter {
         }
         writer.write(cdataBuffer, 0, cdataBufferLength);
         cdataBufferLength = 0;
+    }
+
+    /**
+     * Write text within a script or style element. Such text is not escaped as HTML, because the user agent does not
+     * unescape it. Only the end tag of the element itself, {@code </script} or {@code </style} in any case, is escaped as
+     * {@code <\/}, so that no text can end the element; within a script string or a style string that means the same. The
+     * end tag is also escaped when it is split over several texts, and when a text ends in a part of it, because the next
+     * text may complete it.
+     */
+    private void writeScriptOrStyleText(String text) throws IOException {
+        String escaped = escapeEndTagOpenings(text);
+
+        if (writingCdata) {
+            writeUnescapedCData(escaped.toCharArray(), 0, escaped.length());
+        } else {
+            writer.write(escaped);
+        }
+    }
+
+    private String escapeEndTagOpenings(String text) {
+        if (text.isEmpty()) {
+            return text;
+        }
+
+        String elementName = withinScript ? "script" : "style";
+        StringBuilder escaped = null;
+        int copied = 0;
+        int slash = lastScriptOrStyleTextChar == '<' && text.charAt(0) == '/' ? 0 : nextEndTagSlash(text, 0);
+
+        while (slash >= 0) {
+            if (startsWithEndTagName(text, slash + 1, elementName)) {
+                if (escaped == null) {
+                    escaped = new StringBuilder(text.length() + 1);
+                }
+
+                escaped.append(text, copied, slash).append('\\');
+                copied = slash;
+            }
+
+            slash = nextEndTagSlash(text, slash + 1);
+        }
+
+        lastScriptOrStyleTextChar = text.charAt(text.length() - 1);
+        return escaped == null ? text : escaped.append(text, copied, text.length()).toString();
+    }
+
+    private static int nextEndTagSlash(String text, int fromIndex) {
+        int endTagOpening = text.indexOf("</", fromIndex);
+        return endTagOpening < 0 ? -1 : endTagOpening + 1;
+    }
+
+    private static boolean startsWithEndTagName(String text, int index, String elementName) {
+        return text.regionMatches(true, index, elementName, 0, Math.min(elementName.length(), text.length() - index));
     }
 
     /**
