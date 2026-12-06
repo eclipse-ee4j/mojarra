@@ -1583,18 +1583,32 @@ public class RenderKitUtils {
         }
     }
 
-    // Append a script to the chain, escaping any special characters.
-    public static void appendQuotedValue(StringBuilder builder, String script) {
-
+    /**
+     * Appends the given value as one single quoted JavaScript string literal, see
+     * {@link #appendEscapedValue(StringBuilder, String)}.
+     *
+     * @param builder the builder to append to
+     * @param value the value, not <code>null</code>
+     */
+    public static void appendQuotedValue(StringBuilder builder, String value) {
         builder.append("'");
+        appendEscapedValue(builder, value);
+        builder.append("'");
+    }
 
-        int length = script.length();
+    /**
+     * Appends the given value escaped for use within a single quoted JavaScript string literal, which then evaluates back
+     * to the value. The literal is safe in an HTML attribute, in a <code>script</code> element and in a CDATA section.
+     *
+     * @param builder the builder to append to
+     * @param value the value, not <code>null</code>
+     */
+    public static void appendEscapedValue(StringBuilder builder, String value) {
+        int length = value.length();
 
         for (int i = 0; i < length; i++) {
-            appendQuotedChar(builder, script.charAt(i));
+            appendQuotedChar(builder, value.charAt(i));
         }
-
-        builder.append("'");
     }
 
     private static void appendQuotedChar(StringBuilder builder, char c) {
@@ -1717,9 +1731,9 @@ public class RenderKitUtils {
         String formClientId = getFormClientId(component, context);
         String componentClientId = component.getClientId(context);
 
-        builder.append("mojarra.cljs(document.getElementById('");
-        builder.append(formClientId);
-        builder.append("'),{");
+        builder.append("mojarra.cljs(document.getElementById(");
+        appendQuotedValue(builder, formClientId != null ? formClientId : "");
+        builder.append("),{");
 
         appendProperty(builder, componentClientId, componentClientId);
 
@@ -1729,13 +1743,9 @@ public class RenderKitUtils {
             }
         }
 
-        builder.append("},'");
-
-        if (submitTarget != null) {
-            builder.append(submitTarget);
-        }
-
-        builder.append("')");
+        builder.append("},");
+        appendQuotedValue(builder, submitTarget != null ? submitTarget : "");
+        builder.append(")");
 
         if (preventDefault) {
             builder.append(";event.preventDefault()");
@@ -1918,11 +1928,11 @@ public class RenderKitUtils {
     }
 
     public static void addEventListener(FacesContext context, UIComponent component, String clientId, String domEventName, String function) throws IOException {
-        StringBuilder script = new StringBuilder("mojarra.ael('")
-            .append(clientId != null ? clientId : component.getClientId(context))
-            .append("','")
-            .append(domEventName)
-            .append("',function(event){" + function + "})");
+        StringBuilder script = new StringBuilder("mojarra.ael(");
+        appendQuotedValue(script, clientId != null ? clientId : component.getClientId(context));
+        script.append(",");
+        appendQuotedValue(script, domEventName);
+        script.append(",function(event){").append(function).append("})");
         
         if (context.getPartialViewContext().isAjaxRequest()) {
             context.getPartialViewContext().getEvalScripts().add(script.toString());
