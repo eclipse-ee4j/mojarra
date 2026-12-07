@@ -22,7 +22,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * {@link RenderKitUtils#appendQuotedValue(StringBuilder, String)} produces a single quoted JavaScript string literal.
- * It must stay a valid literal for every value, and it must evaluate back to the original value.
+ * It must stay a valid literal for every value, and it must evaluate back to the original value. The literal also ends up
+ * in the unescaped text of a script element, where a raw <code>&lt;</code> can end the element or change how the HTML
+ * parser finds its end.
  */
 class RenderKitUtilsQuotedValueTest {
 
@@ -56,5 +58,20 @@ class RenderKitUtilsQuotedValueTest {
     @Test
     void controlCharactersAreUnicodeEscaped() {
         assertEquals("'\\u0000\\u0009\\u001f'", quote("\u0000\t\u001f"));
+    }
+
+    @Test
+    void htmlSignificantCharactersAreUnicodeEscaped() {
+        assertEquals("'a \\u003c b \\u0026\\u0026 c \\u003e d'", quote("a < b && c > d"));
+    }
+
+    @Test
+    void scriptEndTagCannotEndScriptElement() {
+        assertEquals("'\\u003c/script\\u003e\\u003cimg src=x\\u003e'", quote("</script><img src=x>"));
+    }
+
+    @Test
+    void commentOpenerCannotChangeScriptElementParsing() {
+        assertEquals("'\\u003c!--\\u003cscript\\u003e'", quote("<!--<script>"));
     }
 }
