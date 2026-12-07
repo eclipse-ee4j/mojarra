@@ -16,6 +16,9 @@
 
 package com.sun.faces.flow;
 
+import static com.sun.faces.context.SessionMap.getMutex;
+import static java.util.logging.Level.WARNING;
+
 import java.io.Serializable;
 import java.text.MessageFormat;
 import java.util.ArrayDeque;
@@ -25,8 +28,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.logging.Logger;
 
 import com.sun.faces.application.NavigationHandlerImpl;
+import com.sun.faces.cdi.clientwindow.ClientWindowScopeContextManager;
+import com.sun.faces.config.WebConfiguration;
+import com.sun.faces.util.FacesLogger;
+import com.sun.faces.util.LRUMap;
 import com.sun.faces.util.Util;
 
 import jakarta.el.ELContext;
@@ -40,8 +48,12 @@ import jakarta.faces.flow.Flow;
 import jakarta.faces.flow.FlowCallNode;
 import jakarta.faces.flow.FlowHandler;
 import jakarta.faces.flow.Parameter;
+import jakarta.faces.lifecycle.ClientWindow;
 
 public class FlowHandlerImpl extends FlowHandler {
+
+    private static final Logger LOGGER = FacesLogger.FLOW.getLogger();
+    private static final String CLIENT_WINDOW_IDS_WITH_FLOW_STACK = FlowHandlerImpl.class.getName() + ".CLIENT_WINDOW_IDS_WITH_FLOW_STACK";
 
     public static final String ABANDONED_FLOW = "jakarta.faces.flow.AbandonedFlow";
 
@@ -52,6 +64,8 @@ public class FlowHandlerImpl extends FlowHandler {
     }
 
     private boolean flowFeatureIsEnabled;
+
+    private volatile int numberOfClientWindows;
 
     // key: definingDocumentId, value: Map<flowId, Flow>
     private final Map<String, Map<String, Flow>> flows;
@@ -272,6 +286,7 @@ public class FlowHandlerImpl extends FlowHandler {
 
     @Override
     public void clientWindowTransition(FacesContext context) {
+        markClientWindowAsRecentlyUsed(context.getExternalContext());
         Map<String, String> requestParamMap = context.getExternalContext().getRequestParameterMap();
         String toFlowDocumentId = requestParamMap.get(TO_FLOW_DOCUMENT_ID_REQUEST_PARAM_NAME);
         String flowId = requestParamMap.get(FLOW_ID_REQUEST_PARAM_NAME);
@@ -321,19 +336,12 @@ public class FlowHandlerImpl extends FlowHandler {
         // case 1: target is null
         if (null == targetFlow) {
             FlowDeque<Flow> flowStack = getFlowStack(context);
-            int maxReturns = flowStack.getAndClearMaxReturnDepth(context);
-            for (int i = 0; i < maxReturns; i++) {
-                popFlow(context);
-            }
+            popFlows(context, Math.min(flowStack.getAndClearMaxReturnDepth(context), flowStack.size()));
             return;
         }
 
         if (FlowImpl.ABANDONED_FLOW.equals(targetFlow)) {
-            FlowDeque<Flow> flowStack = getFlowStack(context);
-            int depth = flowStack.size();
-            for (int i = 0; i < depth; i++) {
-                popFlow(context);
-            }
+            popFlows(context, getFlowStack(context).size());
             return;
         }
 
@@ -367,6 +375,7 @@ public class FlowHandlerImpl extends FlowHandler {
     private void pushFlow(FacesContext context, Flow toPush, String lastDisplayedViewId, Map<String, Object> evaluatedParams) {
         FlowDeque<Flow> flowStack = getFlowStack(context);
         flowStack.addFirst(toPush, lastDisplayedViewId);
+        forceSessionUpdateForFlowStack(context, flowStack);
         FlowCDIContext.flowEntered();
 
         assignInboundParameters(context, toPush, evaluatedParams);
@@ -376,6 +385,12 @@ public class FlowHandlerImpl extends FlowHandler {
             me.invoke(context.getELContext(), null);
         }
         forceSessionUpdateForFlowStack(context, flowStack);
+    }
+
+    private void popFlows(FacesContext context, int count) {
+        for (int i = 0; i < count; i++) {
+            popFlow(context);
+        }
     }
 
     private Flow peekFlow(FacesContext context) {
@@ -403,24 +418,142 @@ public class FlowHandlerImpl extends FlowHandler {
         FlowCDIContext.flowExited(currentFlow, depth);
     }
 
+    /**
+     * Returns the flow stack of the current client window. An empty flow stack is not kept in the session: only
+     * {@code forceSessionUpdateForFlowStack} stores it, after a flow is pushed or popped.
+     */
     static FlowDeque<Flow> getFlowStack(FacesContext context) {
         FlowDeque<Flow> result = null;
         ExternalContext extContext = context.getExternalContext();
-        String sessionKey = extContext.getClientWindow().getId() + "_flowStack";
+        String sessionKey = getFlowStackSessionKey(extContext.getClientWindow().getId());
         Map<String, Object> sessionMap = extContext.getSessionMap();
         result = (FlowDeque<Flow>) sessionMap.get(sessionKey);
         if (null == result) {
             result = new FlowDeque<>(sessionKey);
-            sessionMap.put(sessionKey, result);
         }
 
         return result;
     }
 
+    private static String getFlowStackSessionKey(String clientWindowId) {
+        return clientWindowId + "_flowStack";
+    }
+
+    /**
+     * Stores the given flow stack of the current client window in the session, or removes it when it is empty. Only the
+     * flow stacks of the most recently used {@code jakarta.faces.NUMBER_OF_CLIENT_WINDOWS} client windows are kept:
+     * the flow scopes of the least recently used one are destroyed when another client window needs room.
+     */
     private void forceSessionUpdateForFlowStack(FacesContext context, FlowDeque<Flow> stack) {
         ExternalContext extContext = context.getExternalContext();
         Map<String, Object> sessionMap = extContext.getSessionMap();
+        String clientWindowId = extContext.getClientWindow().getId();
+
+        if (stack.size() == 0) {
+            sessionMap.remove(stack.getSessionKey());
+            removeClientWindowIdWithFlowStack(extContext, clientWindowId);
+            return;
+        }
+
         sessionMap.put(stack.getSessionKey(), stack);
+        Map<String, Boolean> clientWindowIds = getClientWindowIdsWithFlowStack(extContext);
+        String evictedClientWindowId = null;
+
+        synchronized (clientWindowIds) {
+            if (clientWindowIds.get(clientWindowId) == null) {
+                evictedClientWindowId = evictEldestClientWindowId(clientWindowIds, getNumberOfClientWindows(extContext));
+                clientWindowIds.put(clientWindowId, Boolean.TRUE);
+                sessionMap.put(CLIENT_WINDOW_IDS_WITH_FLOW_STACK, clientWindowIds);
+            }
+        }
+
+        if (evictedClientWindowId != null) {
+            destroyFlowStack(context, sessionMap, evictedClientWindowId);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void removeClientWindowIdWithFlowStack(ExternalContext extContext, String clientWindowId) {
+        Map<String, Object> sessionMap = extContext.getSessionMap();
+        Map<String, Boolean> clientWindowIds = (Map<String, Boolean>) sessionMap.get(CLIENT_WINDOW_IDS_WITH_FLOW_STACK);
+
+        if (clientWindowIds != null) {
+            synchronized (clientWindowIds) {
+                if (clientWindowIds.remove(clientWindowId) != null) {
+                    sessionMap.put(CLIENT_WINDOW_IDS_WITH_FLOW_STACK, clientWindowIds);
+                }
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void markClientWindowAsRecentlyUsed(ExternalContext extContext) {
+        ClientWindow clientWindow = extContext.getClientWindow();
+
+        if (clientWindow == null || extContext.getSession(false) == null) {
+            return;
+        }
+
+        Map<String, Boolean> clientWindowIds = (Map<String, Boolean>) extContext.getSessionMap().get(CLIENT_WINDOW_IDS_WITH_FLOW_STACK);
+
+        if (clientWindowIds != null) {
+            synchronized (clientWindowIds) {
+                clientWindowIds.get(clientWindow.getId());
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Boolean> getClientWindowIdsWithFlowStack(ExternalContext extContext) {
+        Map<String, Object> sessionMap = extContext.getSessionMap();
+
+        synchronized (getMutex(extContext.getSession(true))) {
+            Map<String, Boolean> clientWindowIds = (Map<String, Boolean>) sessionMap.get(CLIENT_WINDOW_IDS_WITH_FLOW_STACK);
+
+            if (clientWindowIds == null) {
+                clientWindowIds = new LRUMap<>(getNumberOfClientWindows(extContext));
+                sessionMap.put(CLIENT_WINDOW_IDS_WITH_FLOW_STACK, clientWindowIds);
+            }
+
+            return clientWindowIds;
+        }
+    }
+
+    private int getNumberOfClientWindows(ExternalContext extContext) {
+        if (numberOfClientWindows == 0) {
+            numberOfClientWindows = ClientWindowScopeContextManager.parseNumberOfClientWindows(WebConfiguration.getInstance(extContext));
+        }
+
+        return numberOfClientWindows;
+    }
+
+    private static String evictEldestClientWindowId(Map<String, Boolean> clientWindowIds, int numberOfClientWindows) {
+        if (clientWindowIds.size() < numberOfClientWindows) {
+            return null;
+        }
+
+        Iterator<String> eldest = clientWindowIds.keySet().iterator();
+        String clientWindowId = eldest.next();
+        eldest.remove();
+        return clientWindowId;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void destroyFlowStack(FacesContext context, Map<String, Object> sessionMap, String clientWindowId) {
+        FlowDeque<Flow> stack = (FlowDeque<Flow>) sessionMap.remove(getFlowStackSessionKey(clientWindowId));
+
+        if (stack == null) {
+            return;
+        }
+
+        int depth = stack.size();
+        for (Flow flow : stack) {
+            try {
+                FlowCDIContext.flowEvicted(context, clientWindowId, flow, depth--);
+            } catch (RuntimeException e) {
+                LOGGER.log(WARNING, "Cannot destroy the flow scope of flow " + flow.getId() + " in client window " + clientWindowId, e);
+            }
+        }
     }
 
     static class FlowDeque<E> implements Iterable<E>, Serializable {

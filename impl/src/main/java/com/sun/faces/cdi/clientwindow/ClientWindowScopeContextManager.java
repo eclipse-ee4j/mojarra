@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.regex.Pattern;
 
 import com.sun.faces.config.WebConfiguration;
 import com.sun.faces.util.FacesLogger;
@@ -51,6 +52,7 @@ import jakarta.servlet.http.HttpSessionEvent;
 public class ClientWindowScopeContextManager {
 
     private static final Logger LOGGER = FacesLogger.CLIENTWINDOW.getLogger();
+    private static final Pattern POSITIVE_INT = Pattern.compile("[1-9][0-9]{0,8}");
 
     private static final String CLIENT_WINDOW_CONTEXTS = "com.sun.faces.cdi.clientwindow.clientWindowContexts";
 
@@ -66,16 +68,22 @@ public class ClientWindowScopeContextManager {
         numberOfClientWindows = parseNumberOfClientWindows(webConfiguration);
     }
 
-    private static int parseNumberOfClientWindows(WebConfiguration webConfiguration) {
-        try {
-            return Integer.parseInt(webConfiguration.getOptionValue(NumberOfClientWindows));
-        } catch (NumberFormatException nfe) {
-            if (LOGGER.isLoggable(Level.WARNING)) {
-                LOGGER.log(Level.WARNING, "Unable to set number of client windows.  Defaulting to {0}", NumberOfClientWindows.getDefaultValue());
-            }
+    /**
+     * @param webConfiguration the web configuration
+     * @return the value of {@code jakarta.faces.NUMBER_OF_CLIENT_WINDOWS}, or its default when it is not a positive number
+     */
+    public static int parseNumberOfClientWindows(WebConfiguration webConfiguration) {
+        String numberOfClientWindows = webConfiguration.getOptionValue(NumberOfClientWindows);
 
-            return Integer.parseInt(NumberOfClientWindows.getDefaultValue());
+        if (numberOfClientWindows != null && POSITIVE_INT.matcher(numberOfClientWindows).matches()) {
+            return Integer.parseInt(numberOfClientWindows);
         }
+
+        if (LOGGER.isLoggable(Level.WARNING)) {
+            LOGGER.log(Level.WARNING, "Unable to set number of client windows.  Defaulting to {0}", NumberOfClientWindows.getDefaultValue());
+        }
+
+        return Integer.parseInt(NumberOfClientWindows.getDefaultValue());
     }
 
     /**
