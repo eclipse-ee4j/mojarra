@@ -102,7 +102,7 @@ public class SetHandler extends TagHandlerImpl {
         if (value != null) {
             veObj = value.getValueExpression(ctx, Object.class);
         } else {
-            veObj = ctx.getExpressionFactory().createValueExpression(ctx.getFacesContext().getELContext(), bodyValue, Object.class);
+            veObj = ctx.getExpressionFactory().createValueExpression(bodyValue, Object.class);
 
             if (!bodyReproducible) {
                 markUnreproducibleBuild(ctx);
