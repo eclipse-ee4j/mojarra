@@ -711,58 +711,56 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
             fn();
         };
 
-        // Regex to find all scripts, isolating their attributes [1] and content [2]
-        var SCRIPT_TAG_REGEX = /<script([^>]*)>([\S\s]*?)<\/script>/gi;
-
-        // Regex to find type attribute
-        var TAG_ATTRIBUTE_TYPE_REGEX = /type="([\S]*?)"/im;
-
         /**
          * Check if a script is executable: its type is not specified or it is text/javascript.
          * Scripts with other types (ld+json for example) are data and must be left in the html.
-         * @param attributes the attributes of a script tag
+         * @param script a script element
          * @returns {boolean} true if the script is executable
          * @ignore
          */
-        var isExecutableScript = function isExecutableScript(attributes) {
-            var type = attributes.match(TAG_ATTRIBUTE_TYPE_REGEX);
-            return !type || type[1] === "text/javascript";
+        var isExecutableScript = function isExecutableScript(script) {
+            var type = script.getAttribute("type");
+            return !type || type === "text/javascript";
         };
 
         /**
-         * Get all executable scripts from supplied string, return them as an array for later processing.
-         * @param str a String containing a portion of html
-         * @returns {array} the script matches: [0] full tag, [1] attributes, [2] content
+         * Remove all the executable scripts from an already parsed element,
+         * preserving scripts whose type is set to something other than text/javascript.
+         * Only script elements count: script markup within attribute values or text is not a script.
+         * @param root the parsed element
+         * @returns {array} the removed script elements, in document order
          * @ignore
          */
-        var getScripts = function getScripts(str) {
+        var extractScripts = function extractScripts(root) {
+            var found = root.getElementsByTagName("script");
             var scripts = [];
-            var script;
-            SCRIPT_TAG_REGEX.lastIndex = 0;
-            while ((script = SCRIPT_TAG_REGEX.exec(str)) !== null) {
-                if (isExecutableScript(script[1])) {
-                    scripts.push(script);
+            for (var i = 0; i < found.length; i++) {
+                if (isExecutableScript(found[i])) {
+                    scripts.push(found[i]);
                 }
+            }
+            for (var j = 0; j < scripts.length; j++) {
+                scripts[j].parentNode.removeChild(scripts[j]);
             }
             return scripts;
         };
 
         /**
-         * Remove all the executable scripts from the passed string,
-         * preserving scripts whose type is set to something other than text/javascript.
-         * @param str a String containing a portion of html
-         * @returns {string} the html without the executable scripts
+         * Parse markup in a detached element of this document.
+         * Scripts parsed this way are not run, and stylesheets are not loaded.
+         * @param html the markup
+         * @returns {Element} the element holding the parsed markup
          * @ignore
          */
-        var removeScripts = function removeScripts(str) {
-            return str.replace(SCRIPT_TAG_REGEX, function(tag, attributes) {
-                return isExecutableScript(attributes) ? EMPTY : tag;
-            });
+        var parseHTML = function parseHTML(html) {
+            var parserElement = document.createElement('div');
+            parserElement.innerHTML = html;
+            return parserElement;
         };
 
         /**
-         * Run an array of script nodes,
-         * @param scripts Array of script nodes.
+         * Run an array of script elements.
+         * @param scripts Array of script elements.
          * @ignore
          */
         var runScripts = function runScripts(scripts) {
@@ -790,7 +788,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
          * Run script at given index.
          * @param head Document's head.
          * @param loadedScriptUrls URLs of scripts which are already loaded.
-         * @param scripts Array of script nodes.
+         * @param scripts Array of script elements.
          * @param index Index of script to be loaded.
          * @ignore
          */
@@ -799,29 +797,22 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                 return;
             }
 
-            // Regex to find src attribute
-            var findsrc = /src="([\S]*?)"/im;
             // Regex to remove leading cruft
             var stripStart = /^\s*(<!--)*\s*(\/\/)*\s*(\/\*)*\s*\n*\**\n*\s*\*.*\n*\s*\*\/(<!\[CDATA\[)*/;
 
-            var scriptStr = scripts[index];
-            var src = scriptStr[1].match(findsrc);
+            var scriptElement = scripts[index];
+            var url = scriptElement.getAttribute("src");
             var scriptLoadedViaUrl = false;
 
             var nonce = getNonce();
 
-            if (!!src && src[1]) {
-                // if this is a file, load it
-                var url = unescapeHTML(src[1]);
+            if (url) {
                 // if this is already loaded, don't load it
                 // it's never necessary, and can make debugging difficult
                 if (loadedScriptUrls.indexOf(url) < 0) {
                     // create script node
                     var scriptNode = document.createElement('script');
-                    var parserElement = document.createElement('div');
-                    parserElement.innerHTML = scriptStr[0];
-                    cloneAttributes(scriptNode, parserElement.firstChild);
-                    deleteNode(parserElement);
+                    cloneAttributes(scriptNode, scriptElement);
                     scriptNode.nonce = nonce;
                     scriptNode.src = url; // add the src to the script node
                     scriptNode.onload = scriptNode.onreadystatechange = function(_, abort) {
@@ -834,9 +825,9 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                     head.appendChild(scriptNode); // add it to end of the head (and don't remove it)
                     scriptLoadedViaUrl = true;
                 }
-            } else if (!!scriptStr && scriptStr[2]) {
+            } else if (scriptElement.textContent) {
                 // else get content of tag, without leading CDATA and such
-                var script = scriptStr[2].replace(stripStart,"");
+                var script = scriptElement.textContent.replace(stripStart,"");
 
                 if (!!script) {
                     executeScriptWithNonce(head, script, nonce);
@@ -849,68 +840,47 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
         };
 
         /**
-         * Get all stylesheets from supplied string and run them all.
-         * @param str
+         * Add the stylesheets of an already parsed element to the head, skipping those already loaded.
+         * Only link elements count: link markup within attribute values or text is not a stylesheet.
+         * @param root the parsed element
          * @ignore
          */
-        var runStylesheets = function runStylesheets(str) {
-            // Regex to find all links in a string
-            var findlinks = /<link[^>]*\/>/igm;
-            // Regex to find one link, to isolate its attributes [1]
-            var findlink = /<link([^>]*)\/>/im;
-            // Regex to find type attribute
-            var findtype = /type="([\S]*?)"/im;
-            var findhref = /href="([\S]*?)"/im;
+        var runStylesheets = function runStylesheets(root) {
+            var links = root.getElementsByTagName("link");
 
             // the head of the document, note that document.head do not always work
             var head = getHead();
 
             var loadedStylesheetUrls = null;
-            var parserElement = null;
 
-            var initialnodes = str.match(findlinks);
-            while (!!initialnodes && initialnodes.length > 0) {
-                var linkStr = initialnodes.shift().match(findlink);
-                // check the type - skip if specified but not text/css
-                var type = linkStr[1].match(findtype);
-                if (!!type && type[1] !== "text/css") {
+            for (var i = 0; i < links.length; i++) {
+                // skip links without href, or with a type other than text/css
+                var type = links[i].getAttribute("type");
+                var url = links[i].getAttribute("href");
+                if ((!!type && type !== "text/css") || !url) {
                     continue;
                 }
-                var href = linkStr[1].match(findhref);
-                if (!!href && href[1]) {
-                    if (loadedStylesheetUrls === null) {
-                        var loadedLinks = document.getElementsByTagName("link");
-                        loadedStylesheetUrls = [];
+                if (loadedStylesheetUrls === null) {
+                    var loadedLinks = document.getElementsByTagName("link");
+                    loadedStylesheetUrls = [];
 
-                        for (var i = 0; i < loadedLinks.length; i++) {
-                            var linkNode = loadedLinks[i];
-                            var linkNodeType = linkNode.getAttribute("type");
-                            if (!linkNodeType || linkNodeType === "text/css") {
-                                var url = linkNode.getAttribute("href");
-
-                                if (url) {
-                                    loadedStylesheetUrls.push(url);
-                                }
-                            }
+                    for (var j = 0; j < loadedLinks.length; j++) {
+                        var loadedType = loadedLinks[j].getAttribute("type");
+                        var loadedUrl = loadedLinks[j].getAttribute("href");
+                        if ((!loadedType || loadedType === "text/css") && loadedUrl) {
+                            loadedStylesheetUrls.push(loadedUrl);
                         }
                     }
+                }
 
-                    var url = unescapeHTML(href[1]);
-
-                    if (loadedStylesheetUrls.indexOf(url) < 0) {
-                        // create stylesheet node
-                        parserElement = parserElement !== null ? parserElement : document.createElement('div');
-                        parserElement.innerHTML = linkStr[0];
-                        var linkNode = parserElement.firstChild;
-                        linkNode.type = 'text/css';
-                        linkNode.rel = 'stylesheet';
-                        linkNode.href = url;
-                        head.insertBefore(linkNode, null); // add it to end of the head (and don't remove it)
-                    }
+                if (loadedStylesheetUrls.indexOf(url) < 0) {
+                    // create stylesheet node
+                    var linkNode = links[i].cloneNode(false);
+                    linkNode.type = 'text/css';
+                    linkNode.rel = 'stylesheet';
+                    head.insertBefore(linkNode, null); // add it to end of the head (and don't remove it)
                 }
             }
-
-            deleteNode(parserElement);
         };
 
         /**
@@ -933,14 +903,9 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                 throw new Error("Attempted to replace a head element - this is not allowed.");
             } else {
                 var scripts = [];
-                if (isAutoExec()) {
-                    temp.innerHTML = src;
-                } else {
-                    // Get scripts from text
-                    scripts = getScripts(src);
-                    // Remove scripts from text
-                    src = removeScripts(src);
-                    temp.innerHTML = src;
+                temp.innerHTML = src;
+                if (!isAutoExec()) {
+                    scripts = extractScripts(temp);
                 }
             }
 
@@ -1430,10 +1395,6 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
          */
         var elementReplace = function elementReplace(newElement, origElement) {
             copyChildNodes(newElement, origElement);
-            // sadly, we have to reparse all over again
-            // to reregister the event handlers and styles
-            // PENDING do some performance tests on large pages
-            origElement.innerHTML = origElement.innerHTML;
 
             try {
                 cloneAttributes(origElement, newElement);
@@ -1445,39 +1406,6 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
             }
             deleteNode(newElement);
 
-        };
-
-        /**
-         * Create a new document, then select the body element within it
-         * @param docStr Stringified version of document to create
-         * @return element the body element
-         * @ignore
-         */
-        var getBodyElement = function getBodyElement(docStr) {
-
-            var doc;  // intermediate document we'll create
-            var body; // Body element to return
-
-            if (typeof DOMParser !== "undefined") {  // FF, S, Chrome
-                doc = (new DOMParser()).parseFromString(docStr, "text/xml");
-            } else if (typeof ActiveXObject !== "undefined") { // IE
-                doc = new ActiveXObject("MSXML2.DOMDocument");
-                doc.loadXML(docStr);
-            } else {
-                throw new Error("You don't seem to be running a supported browser");
-            }
-
-            if (getParseErrorText(doc) !== PARSED_OK) {
-                throw new Error(getParseErrorText(doc));
-            }
-
-            body = doc.getElementsByTagName("body")[0];
-
-            if (!body) {
-                throw new Error("Can't find body tag in returned document.");
-            }
-
-            return body;
         };
 
         /**
@@ -1596,9 +1524,9 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
             if (id === "jakarta.faces.ViewHead") {
                 throw new Error("jakarta.faces.ViewHead not supported - browsers cannot reliably replace the head's contents");
             } else if (id === "jakarta.faces.Resource") {
-                runStylesheets(src);
-                scripts = getScripts(src);
-                runScripts(scripts);
+                var resources = parseHTML(src);
+                runStylesheets(resources);
+                runScripts(extractScripts(resources));
             } else {
                 var element = $(id);
 
@@ -1618,38 +1546,19 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                     // because this is not necessarily correctly specified during the request.
                     context.render = "@all";
 
-                    var bodyStartEx = new RegExp("< *body[^>]*>", "gi");
-                    var bodyEndEx = new RegExp("< */ *body[^>]*>", "gi");
-                    var newsrc;
-
                     var docBody = document.getElementsByTagName("body")[0];
-                    var bodyStart = bodyStartEx.exec(src);
 
-                    if (bodyStart !== null) { // replace body tag
-                        // First, try with XML manipulation
-                        try {
-                            runStylesheets(src);
-                            // Get scripts from text
-                            scripts = getScripts(src);
-                            // Remove scripts from text
-                            newsrc = removeScripts(src);
-                            elementReplace(getBodyElement(newsrc), docBody);
-                            runScripts(scripts);
-                        } catch (e) {
-                            // OK, replacing the body didn't work with XML - fall back to quirks mode insert
-                            var srcBody, bodyEnd;
-                            // if src contains </body>
-                            bodyEnd = bodyEndEx.exec(src);
-                            if (bodyEnd !== null) {
-                                srcBody = src.substring(bodyStartEx.lastIndex, bodyEnd.index);
-                            } else { // can't find the </body> tag, punt
-                                srcBody = src.substring(bodyStartEx.lastIndex);
-                            }
-                            // replace body contents with innerHTML - note, script handling happens within function
-                            elementReplaceStr(docBody, "body", srcBody);
-
+                    if (/< *body[^>]*>/i.test(src)) { // replace body tag
+                        var newHtml = document.createElement("html");
+                        newHtml.innerHTML = src;
+                        var newBody = newHtml.getElementsByTagName("body")[0];
+                        if (!newBody) {
+                            throw new Error("Can't find body tag in returned document.");
                         }
-
+                        runStylesheets(newHtml);
+                        scripts = extractScripts(newHtml);
+                        elementReplace(newBody, docBody);
+                        runScripts(scripts);
                     } else {  // replace body contents with innerHTML - note, script handling happens within function
                         elementReplaceStr(docBody, "body", src);
                     }
@@ -1661,7 +1570,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                     var parent = element.parentNode;
                     // Trim space padding before assigning to innerHTML
                     var html = src.replace(/^\s+/g, '').replace(/\s+$/g, '');
-                    var parserElement = document.createElement('div');
+                    var parserElement;
                     var tag = element.nodeName.toLowerCase();
                     var tableElements = ['td', 'th', 'tr', 'tbody', 'thead', 'tfoot'];
                     var isInTable = false;
@@ -1673,15 +1582,9 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                     }
                     if (isInTable) {
 
-                        if (isAutoExec()) {
-                            // Create html
-                            parserElement.innerHTML = '<table>' + html + '</table>';
-                        } else {
-                            // Get the scripts from the text
-                            scripts = getScripts(html);
-                            // Remove scripts from text
-                            html = removeScripts(html);
-                            parserElement.innerHTML = '<table>' + html + '</table>';
+                        parserElement = parseHTML('<table>' + html + '</table>');
+                        if (!isAutoExec()) {
+                            scripts = extractScripts(parserElement);
                         }
                         var newElement = parserElement.firstChild;
                         //some browsers will also create intermediary elements such as table>tbody>tr>td
@@ -1694,22 +1597,15 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                         // special case handling for 'input' elements
                         // in order to not lose focus when updating,
                         // input elements need to be added in place.
-                        parserElement = document.createElement('div');
-                        parserElement.innerHTML = html;
+                        parserElement = parseHTML(html);
                         newElement = parserElement.firstChild;
 
                         cloneAttributes(element, newElement);
                         deleteNode(parserElement);
                     } else if (html.length > 0) {
-                        if (isAutoExec()) {
-                            // Create html
-                            parserElement.innerHTML = html;
-                        } else {
-                            // Get the scripts from the text
-                            scripts = getScripts(html);
-                            // Remove scripts from text
-                            html = removeScripts(html);
-                            parserElement.innerHTML = html;
+                        parserElement = parseHTML(html);
+                        if (!isAutoExec()) {
+                            scripts = extractScripts(parserElement);
                         }
                         replaceNode(parserElement.firstChild, element);
                         deleteNode(parserElement);
@@ -1743,16 +1639,12 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
             var html = element.firstChild.textContent;
             var isInTable = tablePattern.test(html);
 
-            if (!isAutoExec())  {
-                // Get the scripts from the text
-                scripts = getScripts(html);
-                // Remove scripts from text
-                html = removeScripts(html);
-            }
-            var tempElement = document.createElement('div');
+            var tempElement = parseHTML(isInTable ? '<table>' + html + '</table>' : html);
             var newElement = null;
+            if (!isAutoExec())  {
+                scripts = extractScripts(tempElement);
+            }
             if (isInTable)  {
-                tempElement.innerHTML = '<table>' + html + '</table>';
                 newElement = tempElement.firstChild;
                 //some browsers will also create intermediary elements such as table>tbody>tr>td
                 //test for presence of id on the new element since we do not have it directly
@@ -1760,7 +1652,6 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                     newElement = newElement.firstChild;
                 }
             } else {
-                tempElement.innerHTML = html;
                 newElement = tempElement.firstChild;
             }
 
@@ -1849,8 +1740,13 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
          */
         var doEval = function doEval(element) {
             var script = element ? element.textContent : undefined;
-            if (script) runScripts([[null, '', script]]);
-            else console.warn('called doEval with no source code');
+            if (script) {
+                var scriptElement = document.createElement('script');
+                scriptElement.text = script;
+                runScripts([scriptElement]);
+            } else {
+                console.warn('called doEval with no source code');
+            }
         };
 
         /**
@@ -2257,15 +2153,6 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                     eventListeners[i].call(null, data);
                 }
             }
-        };
-
-        var unescapeHTML = function unescapeHTML(escapedHTML) {
-            return escapedHTML
-                .replace(/&apos;/g, "'")
-                .replace(/&quot;/g, '"')
-                .replace(/&gt;/g, '>')
-                .replace(/&lt;/g, '<')
-                .replace(/&amp;/g, '&');
         };
 
         // Use module pattern to return the functions we actually expose
