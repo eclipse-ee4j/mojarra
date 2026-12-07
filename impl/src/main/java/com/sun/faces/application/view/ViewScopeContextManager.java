@@ -109,7 +109,7 @@ public class ViewScopeContextManager {
         if (LOGGER.isLoggable(FINEST)) {
             LOGGER.log(FINEST, "Clearing @ViewScoped CDI beans for given view map: {0}");
         }
-        Map<String, ViewScopeContextObject> contextMap = getContextMap(facesContext, viewMapId);
+        Map<String, ViewScopeContextObject> contextMap = removeContextMap(facesContext, viewMapId);
         if (contextMap != null) {
             destroyBeans(viewMap, contextMap);
         }
@@ -197,7 +197,7 @@ public class ViewScopeContextManager {
     @SuppressWarnings("unchecked")
     public <T> T getBean(FacesContext facesContext, Contextual<T> contextual) {
         T result = null;
-        Map<String, ViewScopeContextObject> contextMap = getContextMap(facesContext);
+        Map<String, ViewScopeContextObject> contextMap = getContextMap(facesContext, false);
 
         if (contextMap != null) {
             if (!(contextual instanceof PassivationCapable)) {
@@ -257,20 +257,15 @@ public class ViewScopeContextManager {
 
                 if (activeViewScopeContexts != null && viewMapId != null && create) {
                     synchronized (activeViewScopeContexts) {
-                        if (!activeViewScopeContexts.containsKey(viewMapId)) {
-                            activeViewScopeContexts.put(viewMapId,
-                                    new ConcurrentHashMap<String, ViewScopeContextObject>());
-                            if (distributable) {
-                                // If we are distributable, this will result in a dirtying of the
-                                // session data, forcing replication. If we are not distributable,
-                                // this is a no-op.
-                                sessionMap.put(ACTIVE_VIEW_CONTEXTS, activeViewScopeContexts);
-                            }
+                        result = activeViewScopeContexts.get(viewMapId);
+
+                        if (result == null) {
+                            result = new ConcurrentHashMap<>();
+                            activeViewScopeContexts.put(viewMapId, result);
+                            markChangedForReplication(sessionMap, activeViewScopeContexts);
                         }
                     }
-                }
-
-                if (activeViewScopeContexts != null && viewMapId != null) {
+                } else if (activeViewScopeContexts != null && viewMapId != null) {
                     result = activeViewScopeContexts.get(viewMapId);
                 }
             }
@@ -280,13 +275,13 @@ public class ViewScopeContextManager {
     }
 
     /**
-     * Get the context map.
+     * Remove the context map of the given view map from the session.
      *
      * @param facesContext the Faces context.
      * @param viewMapId The viewMapId of the map.
-     * @return the context map.
+     * @return the removed context map, or null if there was none.
      */
-    private Map<String, ViewScopeContextObject> getContextMap(FacesContext facesContext, String viewMapId) {
+    private Map<String, ViewScopeContextObject> removeContextMap(FacesContext facesContext, String viewMapId) {
         Map<String, ViewScopeContextObject> result = null;
 
         ExternalContext externalContext = facesContext.getExternalContext();
@@ -296,12 +291,29 @@ public class ViewScopeContextManager {
             Map<Object, Map<String, ViewScopeContextObject>> activeViewScopeContexts =
                     (Map<Object, Map<String, ViewScopeContextObject>>) sessionMap.get(ACTIVE_VIEW_CONTEXTS);
 
-            if (activeViewScopeContexts != null) {
-                result = activeViewScopeContexts.get(viewMapId);
+            if (activeViewScopeContexts != null && viewMapId != null) {
+                result = activeViewScopeContexts.remove(viewMapId);
+
+                if (result != null) {
+                    markChangedForReplication(sessionMap, activeViewScopeContexts);
+                }
             }
         }
 
         return result;
+    }
+
+    /**
+     * Put the active view scope contexts in the session again when the application is distributable, so that the
+     * container replicates the changed session data.
+     *
+     * @param sessionMap the session map.
+     * @param activeViewScopeContexts the active view scope contexts.
+     */
+    private void markChangedForReplication(Map<String, Object> sessionMap, Map<Object, Map<String, ViewScopeContextObject>> activeViewScopeContexts) {
+        if (distributable) {
+            sessionMap.put(ACTIVE_VIEW_CONTEXTS, activeViewScopeContexts);
+        }
     }
 
     /**

@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.Serializable;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -186,6 +187,25 @@ public class WebsocketChannelManager implements Serializable {
         }
     }
 
+    private static void deregisterChannelIdsInSession(FacesContext context, Collection<String> channelIds) {
+        if (context == null || channelIds.isEmpty()) {
+            return; // Without a request, the session is going away as a whole.
+        }
+
+        HttpSession httpSession = (HttpSession) context.getExternalContext().getSession(false);
+
+        if (httpSession != null) {
+            synchronized (httpSession) {
+                @SuppressWarnings("unchecked")
+                Set<String> sessionChannelIds = (Set<String>) httpSession.getAttribute(SESSION_SCOPE_CHANNEL_IDS);
+
+                if (sessionChannelIds != null && sessionChannelIds.removeAll(channelIds)) {
+                    markChangedForReplication(context, httpSession, sessionChannelIds);
+                }
+            }
+        }
+    }
+
     private static void markChangedForReplication(FacesContext context, HttpSession httpSession, Set<String> channelIds) {
         if (WebConfiguration.getInstance(context.getExternalContext()).isOptionEnabled(EnableDistributable)) {
             httpSession.setAttribute(SESSION_SCOPE_CHANNEL_IDS, channelIds);
@@ -228,6 +248,7 @@ public class WebsocketChannelManager implements Serializable {
         @PreDestroy
         protected void deregisterViewScope() {
             WebsocketSessionManager.getInstance().deregister(viewScope.values());
+            deregisterChannelIdsInSession(FacesContext.getCurrentInstance(), viewScope.values());
         }
 
     }
