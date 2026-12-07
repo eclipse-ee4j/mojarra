@@ -121,6 +121,7 @@ public class HtmlResponseWriter extends ResponseWriter {
     // Keep one instance of the script buffer per Writer
     private FastStringWriter scriptBuffer;
     private boolean scriptBufferedInCdata;
+    private boolean withinXhtmlCdataWrapper;
 
     // Enables hiding of inlined script and style
     // elements from old browsers
@@ -360,6 +361,7 @@ public class HtmlResponseWriter extends ResponseWriter {
             responseWriter.withinScript = withinScript;
             responseWriter.withinStyle = withinStyle;
             responseWriter.lastScriptOrStyleTextChar = lastScriptOrStyleTextChar;
+            responseWriter.withinXhtmlCdataWrapper = withinXhtmlCdataWrapper || closeStart && opensXhtmlCdataWrapper();
             return responseWriter;
 
         } catch (FacesException e) {
@@ -484,6 +486,7 @@ public class HtmlResponseWriter extends ResponseWriter {
                     } else {
                         writer.write("\n]]>\n");
                     }
+                    withinXhtmlCdataWrapper = false;
                 }
             } else {
                 if (isScriptHidingEnabled) {
@@ -1053,18 +1056,15 @@ public class HtmlResponseWriter extends ResponseWriter {
             closeStart = false;
             if (isScriptOrStyle() && !scriptOrStyleSrc) {
                 isXhtml = getContentType().equals(RIConstants.XHTML_CONTENT_TYPE);
-                if (isXhtml) {
-                    if (!writingCdata) {
-                        if (isScript) {
-                            writer.write("\n//<![CDATA[\n");
-                        } else {
-                            writer.write("\n<![CDATA[\n");
-                        }
+                if (opensXhtmlCdataWrapper()) {
+                    if (isScript) {
+                        writer.write("\n//<![CDATA[\n");
+                    } else {
+                        writer.write("\n<![CDATA[\n");
                     }
-                } else {
-                    if (isScriptHidingEnabled) {
-                        writer.write("\n<!--\n");
-                    }
+                    withinXhtmlCdataWrapper = true;
+                } else if (!isXhtml && isScriptHidingEnabled) {
+                    writer.write("\n<!--\n");
                 }
                 origWriter = writer;
                 if (scriptBuffer == null) {
@@ -1206,6 +1206,14 @@ public class HtmlResponseWriter extends ResponseWriter {
 
     private boolean isScriptOrStyle() {
         return isScript || isStyle;
+    }
+
+    /**
+     * Whether closing the pending start tag opens the CDATA section this writer encloses the text of a script or style
+     * element of an XHTML page in.
+     */
+    private boolean opensXhtmlCdataWrapper() {
+        return isScriptOrStyle() && !scriptOrStyleSrc && !writingCdata && getContentType().equals(RIConstants.XHTML_CONTENT_TYPE);
     }
 
     /**
@@ -1373,16 +1381,51 @@ public class HtmlResponseWriter extends ResponseWriter {
      * unescape it. Only the end tag of the element itself, {@code </script} or {@code </style} in any case, is escaped as
      * {@code <\/}, so that no text can end the element; within a script string or a style string that means the same. The
      * end tag is also escaped when it is split over several texts, and when a text ends in a part of it, because the next
-     * text may complete it.
+     * text may complete it. Within the CDATA section this writer opens around the text on an XHTML page, a
+     * {@code >} after a {@code ]} is also split over two sections, see {@link #splitCdataSectionEnds(String, char)}.
      */
     private void writeScriptOrStyleText(String text) throws IOException {
+        char previous = lastScriptOrStyleTextChar;
         String escaped = escapeEndTagOpenings(text);
 
         if (writingCdata) {
             writeUnescapedCData(escaped.toCharArray(), 0, escaped.length());
+        } else if (withinXhtmlCdataWrapper) {
+            writer.write(splitCdataSectionEnds(escaped, previous));
         } else {
             writer.write(escaped);
         }
+    }
+
+    /**
+     * Splits the text over two CDATA sections before every {@code >} which follows a {@code ]}, also when the given
+     * previous char, the last one of the preceding text, is that {@code ]}. The XML parser joins the sections again.
+     */
+    private static String splitCdataSectionEnds(String text, char previous) {
+        if (text.isEmpty()) {
+            return text;
+        }
+
+        StringBuilder split = null;
+        int copied = 0;
+        int greaterThan = previous == ']' && text.charAt(0) == '>' ? 0 : nextCdataSectionEnd(text, 0);
+
+        while (greaterThan >= 0) {
+            if (split == null) {
+                split = new StringBuilder(text.length() + BREAKCDATA.length());
+            }
+
+            split.append(text, copied, greaterThan).append(BREAKCDATA);
+            copied = greaterThan;
+            greaterThan = nextCdataSectionEnd(text, greaterThan + 1);
+        }
+
+        return split == null ? text : split.append(text, copied, text.length()).toString();
+    }
+
+    private static int nextCdataSectionEnd(String text, int fromIndex) {
+        int bracket = text.indexOf("]>", fromIndex);
+        return bracket < 0 ? -1 : bracket + 1;
     }
 
     private String escapeEndTagOpenings(String text) {
