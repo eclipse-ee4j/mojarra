@@ -549,6 +549,35 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
         };
 
         /**
+         * Whether the given element is a post form which h:form rendered: it carries a hidden field named after its own
+         * client id with that id as value, see FormRenderer.
+         * @ignore
+         */
+        var isFacesForm = function isFacesForm(element, context) {
+            if (!element.nodeName || element.nodeName.toLowerCase() != "form") {
+                return false;
+            }
+
+            var id = getFormProperty(element, "id");
+
+            if (!id || id.indexOf(context.namingContainerPrefix) != 0 || getFormProperty(element, "method") != "post") {
+                return false;
+            }
+
+            var elements = getFormProperty(element, "elements");
+
+            for (var i = 0; i < elements.length; i++) {
+                var field = elements[i];
+
+                if (field.type == "hidden" && field.name == id && field.value == id) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+
+        /**
          * Get an array of all Faces form elements which need their view state to be updated.
          * This covers at least the form that submitted the request and any form that is covered in the render target list.
          *
@@ -559,21 +588,12 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
         var getFormsToUpdate = function getFormsToUpdate(context, hiddenStateFieldName) {
             var formsToUpdate = [];
 
-            var isUpdatable = function(form) {
-                var id = getFormProperty(form, "id");
-                return id
-                    && id.indexOf(context.namingContainerPrefix) == 0
-                    && getFormProperty(form, "method") == "post"
-                    && getFormProperty(form, "elements");
-            };
-
             var add = function(element) {
                 if (element) {
-                    if (element.nodeName
-                        && element.nodeName.toLowerCase() == "form"
-                        && isUpdatable(element))
-                    {
-                        formsToUpdate.push(element);
+                    if (element.nodeName && element.nodeName.toLowerCase() == "form") {
+                        if (isFacesForm(element, context)) {
+                            formsToUpdate.push(element);
+                        }
                     }
                     else {
                         var forms = element.getElementsByTagName("form");
@@ -610,7 +630,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                 var form = allForms[i];
 
                 if (formsToUpdate.indexOf(form) < 0
-                    && isUpdatable(form)
+                    && isFacesForm(form, context)
                     && typeof getHiddenStateField(form, hiddenStateFieldName, context.namingContainerPrefix) == "undefined")
                 {
                     formsToUpdate.push(form);

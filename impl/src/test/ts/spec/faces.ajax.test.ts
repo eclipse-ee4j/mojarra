@@ -3,7 +3,7 @@
  */
 
 import { loadFacesJs } from "../test-setup";
-import { installMockXHR, uninstallMockXHR, lastXHR, getXHRInstances, createAjaxForm } from "../test-helpers";
+import { installMockXHR, uninstallMockXHR, lastXHR, getXHRInstances, createAjaxForm, appendFormMarker } from "../test-helpers";
 
 // ---- Test setup ----
 
@@ -1247,6 +1247,7 @@ describe("faces.ajax.response", () => {
         const otherForm = document.createElement("form");
         otherForm.id = "otherForm";
         otherForm.method = "post";
+        appendFormMarker(otherForm);
         document.body.appendChild(otherForm);
 
         ajax().request(button, null, { render: "testForm" });
@@ -1927,6 +1928,8 @@ describe("faces.ajax.request: namespaced view (NamingContainer view root)", () =
         });
         form.appendChild(viewState);
 
+        appendFormMarker(form);
+
         button = document.createElement("button");
         button.type = "button";
         button.id = PREFIX + "testButton";
@@ -1956,5 +1959,16 @@ describe("faces.ajax.request: namespaced view (NamingContainer view root)", () =
         ajax().request(button, null);
         const body = decodeURIComponent(lastXHR().body!);
         expect(body).toContain(PREFIX + "jakarta.faces.ViewState:0=testViewState123");
+    });
+
+    test("namespaced ViewState update reaches the namespaced form", () => {
+        ajax().request(button, null);
+        lastXHR().respond(
+            200,
+            "",
+            `<?xml version="1.0" encoding="UTF-8"?><partial-response id="MyNamingContainer"><changes><update id="${PREFIX}jakarta.faces.ViewState:0"><![CDATA[newState]]></update></changes></partial-response>`
+        );
+
+        expect(form.querySelector<HTMLInputElement>(`input[name="${PREFIX}jakarta.faces.ViewState:0"]`)!.value).toBe("newState");
     });
 });
