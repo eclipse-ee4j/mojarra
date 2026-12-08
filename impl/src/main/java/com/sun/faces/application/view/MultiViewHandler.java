@@ -461,8 +461,8 @@ public class MultiViewHandler extends ViewHandler {
     /**
      * <p>
      * If the specified mapping is a prefix mapping, and the provided request URI (sometimes the value from
-     * <code>ExternalContext.getRequestServletPath()</code>) starts with <code>mapping</code>, prune the mapping from
-     * the URI and return it, otherwise, return the original URI.
+     * <code>ExternalContext.getRequestServletPath()</code>) starts with <code>mapping</code> followed by <code>/</code>,
+     * prune every leading occurrence of the mapping from the URI and return it, otherwise, return the original URI.
      *
      * @param viewId something resembling a view id, can come from the request or from the navigation handler.
      * @param mapping the FacesServlet mapping used for this request with the "/*" removed, e.g. /faces instead of /faces/*
@@ -475,9 +475,10 @@ public class MultiViewHandler extends ViewHandler {
             return viewId;
         }
         
+        String prefix = mapping + "/";
         boolean logged = false;
 
-        while (viewId.startsWith(mapping)) {
+        while (viewId.startsWith(prefix)) {
             if (!logged && LOGGER.isLoggable(WARNING)) {
                 logged = true;
                 LOGGER.log(WARNING, "faces.viewhandler.requestpath.recursion", new Object[] { viewId, mapping });

@@ -440,6 +440,10 @@ public final class FacesServlet implements Servlet {
             return;
         }
 
+        if (notProcessRepeatedPrefixMapping(request, response)) {
+            return;
+        }
+
         releaseFacesInitContextIfNeeded();
 
         // Acquire the FacesContext instance for this request
@@ -677,6 +681,25 @@ public final class FacesServlet implements Servlet {
                 response.sendError(SC_NOT_FOUND);
                 return true;
             }
+        }
+
+        return false;
+    }
+
+    /**
+     * A prefix mapped request whose path info starts with the prefix mapping again, such as /faces/faces/page.xhtml, is
+     * answered with 404. Deriving the view id strips that prefix again, so the rendered view would not be the one the
+     * container matched its security constraints against. On an include dispatch this checks the path of the including
+     * request, as {@link #notProcessWebInfIfPrefixMapped} does.
+     */
+    private boolean notProcessRepeatedPrefixMapping(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String servletPath = request.getServletPath();
+        String pathInfo = request.getPathInfo();
+
+        if (servletPath != null && !servletPath.isEmpty() && pathInfo != null && pathInfo.length() > servletPath.length()
+                && pathInfo.startsWith(servletPath) && pathInfo.charAt(servletPath.length()) == '/') {
+            response.sendError(SC_NOT_FOUND);
+            return true;
         }
 
         return false;
