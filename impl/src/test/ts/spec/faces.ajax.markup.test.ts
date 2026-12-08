@@ -1,0 +1,196 @@
+/**
+ * Tests for how faces.js finds the scripts and stylesheets in the markup of a partial response.
+ * Only script and link elements count, as the browser would parse them: script or link markup within an attribute value
+ * or within text is data, and must stay data after the update.
+ */
+
+import { loadFacesJs } from "../test-setup";
+import { installMockXHR, uninstallMockXHR, lastXHR, createAjaxForm } from "../test-helpers";
+
+beforeAll(() => loadFacesJs());
+
+const ajax = () => faces.ajax as Record<string, Function>;
+
+describe("faces.ajax.response: script and link markup that is not an element", () => {
+    let form: HTMLFormElement;
+    let button: HTMLButtonElement;
+    let originalBody: string;
+    const w = window as unknown as Record<string, unknown>;
+
+    beforeEach(() => {
+        originalBody = document.body.innerHTML;
+        installMockXHR();
+        ({ form, button } = createAjaxForm());
+        w.__scriptRuns = [];
+    });
+
+    afterEach(() => {
+        form?.remove();
+        uninstallMockXHR();
+        delete w.__scriptRuns;
+        document.getElementById("markupTarget")?.remove();
+        document.head.querySelectorAll('link[href*="evil"], link[href*="good"]').forEach(link => link.remove());
+        document.head.querySelectorAll('script[src^="/test/"], script[src*="jakarta.faces.resource/faces.js"]').forEach(script => script.remove());
+        document.body.innerHTML = originalBody;
+        Array.from(document.body.attributes).forEach(attribute => document.body.removeAttribute(attribute.name));
+    });
+
+    function respond(changes: string): void {
+        ajax().request(button, null);
+        lastXHR().respond(200, "", `<?xml version="1.0" encoding="UTF-8"?><partial-response id=""><changes>${changes}</changes></partial-response>`);
+    }
+
+    function update(tag: string, html: string): HTMLElement {
+        const target = document.createElement(tag);
+        target.id = "markupTarget";
+        if (tag === "td") {
+            const table = document.createElement("table");
+            table.id = "markupTable";
+            table.createTBody().insertRow().appendChild(target);
+            document.body.appendChild(table);
+        } else {
+            document.body.appendChild(target);
+        }
+        respond(`<update id="markupTarget"><![CDATA[<${tag} id="markupTarget">${html}</${tag}>]]></update>`);
+        return document.getElementById("markupTarget")!;
+    }
+
+    test("script markup in an attribute value is not run, and the value is kept", () => {
+        const href = "https://x.test/<script>window.__scriptRuns.push('attribute')</script>";
+        const target = update("div", `<a id="link" href="${href}">site</a><script>window.__scriptRuns.push("element")</script>`);
+
+        expect(w.__scriptRuns).toEqual(["element"]);
+        expect(target.querySelector("#link")!.getAttribute("href")).toBe(href);
+    });
+
+    test("script markup in an attribute value of a table cell is not run", () => {
+        update("td", '<a href="/p#<script>window.__scriptRuns.push(1)</script>">site</a>');
+        document.getElementById("markupTable")?.remove();
+
+        expect(w.__scriptRuns).toEqual([]);
+    });
+
+    test("script markup in the text of a textarea is not run, and the text is kept", () => {
+        const target = update("div", '<textarea id="text">&lt;script&gt;window.__scriptRuns.push(1)&lt;/script&gt;</textarea>');
+
+        expect(w.__scriptRuns).toEqual([]);
+        expect((target.querySelector("#text") as HTMLTextAreaElement).value).toBe("<script>window.__scriptRuns.push(1)</script>");
+    });
+
+    test.each([
+        ["noscript", '<noscript><script>window.__scriptRuns.push(1)</script></noscript>'],
+        ["comment", '<!-- <script>window.__scriptRuns.push(1)</script> -->'],
+    ])("script markup in a %s is not run", (_, html) => {
+        update("div", html);
+
+        expect(w.__scriptRuns).toEqual([]);
+    });
+
+    test("script in a template is not run, and stays in the template content", () => {
+        const target = update("div", '<template id="template"><script>window.__scriptRuns.push(1)</script></template>');
+
+        expect(w.__scriptRuns).toEqual([]);
+        expect((target.querySelector("#template") as HTMLTemplateElement).content.querySelectorAll("script").length).toBe(1);
+    });
+
+    test("script in an inline svg is run", () => {
+        update("div", '<svg><script>window.__scriptRuns.push("svg")</script></svg>');
+
+        expect(w.__scriptRuns).toEqual(["svg"]);
+    });
+
+    test("script with src is added to the head with the decoded url and the nonce of faces.js", () => {
+        const facesScript = document.createElement("script");
+        facesScript.setAttribute("src", "/app/jakarta.faces.resource/faces.js");
+        facesScript.nonce = "n0nce";
+        document.head.appendChild(facesScript);
+
+        update("div", '<script src="/test/a.js?x=1&amp;y=2"></script>');
+
+        const added = document.head.querySelectorAll('script[src^="/test/"]');
+        expect(Array.from(added).map(script => script.getAttribute("src"))).toEqual(["/test/a.js?x=1&y=2"]);
+        expect((added[0] as HTMLScriptElement).nonce).toBe("n0nce");
+    });
+
+    test("script with src which is already loaded is not added again", () => {
+        const loaded = document.createElement("script");
+        loaded.setAttribute("src", "/test/a.js?x=1&y=2");
+        document.head.appendChild(loaded);
+
+        update("div", '<script src="/test/a.js?x=1&amp;y=2"></script>');
+
+        expect(document.head.querySelectorAll('script[src^="/test/"]').length).toBe(1);
+    });
+
+    test("script after a script with src runs only once the src script is loaded", () => {
+        update("div", '<script src="/test/b.js"></script><script>window.__scriptRuns.push("after")</script>');
+
+        expect(w.__scriptRuns).toEqual([]);
+        document.head.querySelector('script[src="/test/b.js"]')!.dispatchEvent(new Event("load"));
+        expect(w.__scriptRuns).toEqual(["after"]);
+    });
+
+    test("insert: script markup in an attribute value is not run", () => {
+        const target = document.createElement("div");
+        target.id = "markupTarget";
+        document.body.appendChild(target);
+
+        respond('<insert><after id="markupTarget"><![CDATA[<a id="markupInserted" href="/p/<script>window.__scriptRuns.push(1)</script>">site</a>]]></after></insert>');
+        document.getElementById("markupInserted")?.remove();
+
+        expect(w.__scriptRuns).toEqual([]);
+    });
+
+    test("resource update: link and script markup in an attribute value is neither loaded nor run", () => {
+        respond('<update id="jakarta.faces.Resource"><![CDATA[' +
+            '<span title="<link rel=&quot;stylesheet&quot; href=&quot;/evil.css&quot;/><script>window.__scriptRuns.push(1)</script>"></span>' +
+            '<link type="text/css" rel="stylesheet" href="/good.css" />' +
+            ']]></update>');
+
+        expect(w.__scriptRuns).toEqual([]);
+        expect(document.head.querySelector('link[href*="evil"]')).toBeNull();
+        expect(document.head.querySelector('link[href="/good.css"]')).not.toBeNull();
+    });
+
+    test("body update: script markup in an attribute value is not run, and script elements are", () => {
+        respond('<update id="jakarta.faces.ViewRoot"><![CDATA[<html xmlns="http://www.w3.org/1999/xhtml"><head></head>' +
+            '<body class="updated"><a id="link" href="/p/<script>window.__scriptRuns.push(&quot;attribute&quot;)</script>">site</a>' +
+            '<script>window.__scriptRuns.push("element")</script></body></html>]]></update>');
+
+        expect(w.__scriptRuns).toEqual(["element"]);
+        expect(document.body.className).toBe("updated");
+        expect(document.getElementById("link")).not.toBeNull();
+        expect(document.body.querySelector("script")).toBeNull();
+    });
+
+    test.each(["noscript", "xmp", "iframe", "noembed", "noframes"])("body update: escaped markup in %s stays text", tag => {
+        respond('<update id="jakarta.faces.ViewRoot"><![CDATA[<html xmlns="http://www.w3.org/1999/xhtml"><head></head><body>' +
+            `<${tag} id="raw">&lt;/${tag}&gt;&lt;img id="injected" src="x" onerror="window.__scriptRuns.push(1)"&gt;</${tag}>` +
+            '</body></html>]]></update>');
+
+        expect(document.getElementById("injected")).toBeNull();
+        expect(w.__scriptRuns).toEqual([]);
+    });
+
+    test("body update: markup without a parsed body reports malformedXML and keeps the body", () => {
+        const before = document.body.innerHTML;
+        const errors: Record<string, unknown>[] = [];
+        ajax().request(button, null, { onerror: (data: Record<string, unknown>) => errors.push(data) });
+        lastXHR().respond(200, "", '<?xml version="1.0" encoding="UTF-8"?><partial-response id=""><changes>' +
+            '<update id="jakarta.faces.ViewRoot"><![CDATA[<html><head></head><frameset><frame></frameset>' +
+            '<body><script>window.__scriptRuns.push(1)</script></body></html>]]></update></changes></partial-response>');
+
+        expect(errors.map(error => `${error.status}:${error.description}`)).toEqual(["malformedXML:Can't find body tag in returned document."]);
+        expect(document.body.innerHTML).toBe(before);
+        expect(w.__scriptRuns).toEqual([]);
+    });
+
+    test("body update: an inline event handler of the new body works", () => {
+        respond('<update id="jakarta.faces.ViewRoot"><![CDATA[<html xmlns="http://www.w3.org/1999/xhtml"><head></head><body>' +
+            '<button id="handler" type="button" onclick="window.__scriptRuns.push(&quot;clicked&quot;)">x</button></body></html>]]></update>');
+
+        (document.getElementById("handler") as HTMLButtonElement).click();
+
+        expect(w.__scriptRuns).toEqual(["clicked"]);
+    });
+});
