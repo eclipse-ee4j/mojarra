@@ -447,7 +447,7 @@ public class ClientSideStateHelper extends StateHelper {
     protected void init() {
 
         if (!isClientStateEncryptionDisabled()) {
-            guard = new ByteArrayGuard();
+            guard = ByteArrayGuard.getInstance(FacesContext.getCurrentInstance().getExternalContext());
         } else {
             if (LOGGER.isLoggable(Level.FINE)) {
                 LOGGER.log(Level.FINE, "faces.config.webconfig.enventry.clientencrypt");

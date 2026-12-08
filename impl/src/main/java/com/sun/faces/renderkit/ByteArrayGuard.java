@@ -37,7 +37,9 @@ import com.sun.faces.util.CryptoPool;
 import com.sun.faces.util.FacesLogger;
 
 import jakarta.faces.FacesException;
+import jakarta.faces.context.ExternalContext;
 import jakarta.faces.context.FacesContext;
+import jakarta.servlet.ServletContext;
 
 /**
  * <p>
@@ -65,6 +67,7 @@ public final class ByteArrayGuard {
     private static final String KEY_ALGORITHM = "AES";
     private static final String CIPHER_CODE = "AES/CBC/PKCS5Padding";
     private static final String MAC_CODE = "HmacSHA256";
+    private static final String APPLICATION_KEY = ByteArrayGuard.class.getName();
     private static final String ENCRYPTION_UNAVAILABLE = "Unexpected exception initializing encryption. State can neither be encrypted nor decrypted.";
     private static final byte[] ENCRYPTION_KEY_LABEL = "encryption".getBytes(StandardCharsets.US_ASCII);
     private static final byte[] MAC_KEY_LABEL = "mac".getBytes(StandardCharsets.US_ASCII);
@@ -79,9 +82,9 @@ public final class ByteArrayGuard {
 
     /**
      * Creates a guard with the AES key of the <code>faces/ClientSideSecretKey</code> env-entry, or with a generated AES
-     * key when there is no such env-entry.
+     * key when there is no such env-entry. The guard of the application is obtained with {@link #getInstance(ExternalContext)}.
      */
-    public ByteArrayGuard() {
+    ByteArrayGuard() {
         this(getSecretKey());
     }
 
@@ -110,6 +113,26 @@ public final class ByteArrayGuard {
     }
 
     // ---------------------------------------------------------- Public Methods
+
+    /**
+     * Returns the guard of the application, so that every state helper of the application uses the same key, also when
+     * the key is generated.
+     *
+     * @param externalContext the external context of the application
+     * @return the guard of the application, created at the first call
+     */
+    public static synchronized ByteArrayGuard getInstance(ExternalContext externalContext) {
+        return (ByteArrayGuard) externalContext.getApplicationMap().computeIfAbsent(APPLICATION_KEY, key -> new ByteArrayGuard());
+    }
+
+    /**
+     * Removes the guard of the application, so that a restarted application creates a new one.
+     *
+     * @param servletContext the servlet context of the application
+     */
+    public static void clear(ServletContext servletContext) {
+        servletContext.removeAttribute(APPLICATION_KEY);
+    }
 
     /**
      * This method: Encrypts bytes using a cipher. Generates MAC for intialization vector of the cipher Generates MAC for

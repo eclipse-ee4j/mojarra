@@ -62,8 +62,6 @@ class ClientSideStateHelperEncryptionTest extends JUnitFacesTestCaseBase {
     private static final String PLAIN_STATE_MARKER = "plain-state-marker";
     private static final String VIEW_ID = "/view.xhtml";
 
-    private ClientSideStateHelper stateHelper;
-
     @BeforeEach
     @Override
     public void setUp() throws Exception {
@@ -198,14 +196,13 @@ class ClientSideStateHelperEncryptionTest extends JUnitFacesTestCaseBase {
         root.setViewId(VIEW_ID);
         facesContext.setViewRoot(root);
         StringBuilder out = new StringBuilder();
-        stateHelper = new ClientSideStateHelper();
-        stateHelper.writeState(facesContext, new Object[] { PLAIN_STATE_MARKER, "state" }, out);
+        new ClientSideStateHelper().writeState(facesContext, new Object[] { PLAIN_STATE_MARKER, "state" }, out);
         return out.toString();
     }
 
     private void assertRoundTrip(String written) throws Exception {
         postViewState(written);
-        Object[] state = (Object[]) stateHelper.getState(FacesContext.getCurrentInstance(), VIEW_ID);
+        Object[] state = (Object[]) new ClientSideStateHelper().getState(FacesContext.getCurrentInstance(), VIEW_ID);
 
         assertNotNull(state, "state is read back");
         assertArrayEquals(new Object[] { PLAIN_STATE_MARKER, "state" }, state);

@@ -20,7 +20,9 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -28,6 +30,7 @@ import static org.mockito.Mockito.when;
 
 import java.security.MessageDigest;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -45,8 +48,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.sun.faces.context.ApplicationMap;
 import com.sun.faces.junit.ConcurrentCalls;
 import com.sun.faces.junit.LogRecords;
+import com.sun.faces.mock.MockServletContext;
 import com.sun.faces.util.FacesLogger;
 
 import jakarta.faces.context.ExternalContext;
@@ -80,6 +85,36 @@ class ByteArrayGuardTest {
         byte[] state = "view state".getBytes(UTF_8);
 
         assertArrayEquals(state, new ByteArrayGuard(KEY).decrypt(context, new ByteArrayGuard(KEY).encrypt(context, state)));
+    }
+
+    /**
+     * Every state helper of an application gets the same guard, so that a generated key is shared by them, and each
+     * application gets its own guard.
+     */
+    @Test
+    void guardIsSharedWithinApplicationOnly() {
+        ExternalContext application = mock(ExternalContext.class);
+        when(application.getApplicationMap()).thenReturn(new HashMap<>());
+        ExternalContext otherApplication = mock(ExternalContext.class);
+        when(otherApplication.getApplicationMap()).thenReturn(new HashMap<>());
+
+        assertSame(ByteArrayGuard.getInstance(application), ByteArrayGuard.getInstance(application));
+        assertNotSame(ByteArrayGuard.getInstance(application), ByteArrayGuard.getInstance(otherApplication));
+    }
+
+    /**
+     * A restarted application gets a new guard, and with it a new generated key.
+     */
+    @Test
+    void clearedApplicationGetsNewGuard() {
+        MockServletContext servletContext = new MockServletContext();
+        ExternalContext application = mock(ExternalContext.class);
+        when(application.getApplicationMap()).thenReturn(new ApplicationMap(servletContext));
+        ByteArrayGuard guard = ByteArrayGuard.getInstance(application);
+
+        ByteArrayGuard.clear(servletContext);
+
+        assertNotSame(guard, ByteArrayGuard.getInstance(application));
     }
 
     /**
