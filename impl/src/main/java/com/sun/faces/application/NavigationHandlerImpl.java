@@ -809,6 +809,35 @@ public class NavigationHandlerImpl extends ConfigurableNavigationHandler {
     }
 
     /**
+     * Returns the parameters of the query string of an outcome, with URL-decoded names and values.
+     *
+     * @param queryString the URL-encoded query string of an outcome, without the leading <code>?</code>
+     * @param encoding the character encoding of the query string
+     * @return the parameters of the query string, in their order, or <code>null</code> when the query string holds no
+     * parameter; a value which holds an expression is replaced by an empty string, as it is not evaluated
+     * @throws IllegalArgumentException when a name or a value is not URL-encoded, such as a <code>%</code> without two hex
+     * digits
+     */
+    static Map<String, List<String>> getQueryParameters(String queryString, String encoding) {
+        String[] queryElements = QUERY_STRING_SEPARATOR.split(queryString);
+        Map<String, List<String>> parameters = new LinkedHashMap<>(queryElements.length / 2, 1.0f);
+        for (String queryElement : queryElements) {
+            String[] elements = Util.split(queryElement, '=', 2);
+            if (elements.length == 2) {
+                String value = Util.urlDecode(elements[1], encoding);
+                if (value.contains("#{") || value.contains("${")) {
+                    if (LOGGER.isLoggable(Level.INFO)) {
+                        LOGGER.log(Level.INFO, "faces.navigation_invalid_query_string", elements[1]);
+                    }
+                    value = "";
+                }
+                parameters.computeIfAbsent(Util.urlDecode(elements[0], encoding), name -> new ArrayList<>()).add(value);
+            }
+        }
+        return parameters.isEmpty() ? null : parameters;
+    }
+
+    /**
      * <p>
      * Create a navigation case based on content within the outcome.
      * </p>
@@ -865,33 +894,7 @@ public class NavigationHandlerImpl extends ConfigurableNavigationHandler {
             }
 
             if (queryString != null && queryString.length() > 0) {
-                String[] queryElements = QUERY_STRING_SEPARATOR.split(queryString);
-                for (int i = 0, len = queryElements.length; i < len; i++) {
-                    String[] elements = Util.split(queryElements[i], '=', 2);
-                    if (elements.length == 2) {
-                        String rightHandSide = elements[1];
-                        String sanitized = null != rightHandSide && 2 < rightHandSide.length() ? rightHandSide.trim() : "";
-                        if (sanitized.contains("#{") || sanitized.contains("${")) {
-                            if (LOGGER.isLoggable(Level.INFO)) {
-                                LOGGER.log(Level.INFO, "faces.navigation_invalid_query_string", rightHandSide);
-                            }
-                            rightHandSide = "";
-                        }
-                        if (parameters == null) {
-                            parameters = new LinkedHashMap<>(len / 2, 1.0f);
-                            List<String> values = new ArrayList<>(2);
-                            values.add(rightHandSide);
-                            parameters.put(elements[0], values);
-                        } else {
-                            List<String> values = parameters.get(elements[0]);
-                            if (values == null) {
-                                values = new ArrayList<>(2);
-                                parameters.put(elements[0], values);
-                            }
-                            values.add(rightHandSide);
-                        }
-                    }
-                }
+                parameters = getQueryParameters(queryString, Util.getResponseEncoding(context));
             }
         }
 
