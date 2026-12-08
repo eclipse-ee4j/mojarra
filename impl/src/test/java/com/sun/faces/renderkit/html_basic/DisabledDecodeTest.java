@@ -18,6 +18,7 @@ package com.sun.faces.renderkit.html_basic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
@@ -60,8 +61,8 @@ import jakarta.servlet.http.HttpServletRequest;
 /**
  * A request cannot decode what the view does not offer to submit: a disabled select item, also when it sits in a group,
  * when its group is disabled, or when the submitted value only converts to it; a component which is disabled by
- * attribute and has client behaviors; and files, when the request is not multipart. A checkbox or radio item of a
- * disabled group renders disabled.
+ * attribute and has client behaviors; and files, when the request is not multipart or carries no file part, also when
+ * a request parameter carries the client id. A checkbox or radio item of a disabled group renders disabled.
  */
 class DisabledDecodeTest {
 
@@ -178,16 +179,33 @@ class DisabledDecodeTest {
 
     @Test
     void fileIsDecodedFromMultipartRequest() throws Exception {
-        HttpServletRequest request = mock(HttpServletRequest.class);
-        when(request.getParts()).thenReturn(List.of());
-        when(externalContext.getRequest()).thenReturn(request);
-        when(externalContext.getRequestContentType()).thenReturn("multipart/form-data; boundary=x");
+        HttpServletRequest request = mockMultipartRequest();
         HtmlInputFile file = new HtmlInputFile();
         file.setId("file");
 
         newFileRenderer().decode(context, file);
 
         verify(request).getParts();
+    }
+
+    @Test
+    void fileIsNotDecodedFromRequestParameterOfMultipartRequest() throws Exception {
+        mockMultipartRequest();
+        requestParameters.put("file", "file");
+        HtmlInputFile file = new HtmlInputFile();
+        file.setId("file");
+
+        newFileRenderer().decode(context, file);
+
+        assertNull(file.getSubmittedValue());
+    }
+
+    private HttpServletRequest mockMultipartRequest() throws Exception {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getParts()).thenReturn(List.of());
+        when(externalContext.getRequest()).thenReturn(request);
+        when(externalContext.getRequestContentType()).thenReturn("multipart/form-data; boundary=x");
+        return request;
     }
 
     private static FileRenderer newFileRenderer() {

@@ -23,7 +23,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Locale;
-import java.util.Map;
 import java.util.stream.Collectors;
 
 import com.sun.faces.renderkit.RenderKitUtils;
@@ -62,14 +61,9 @@ public class FileRenderer extends TextRenderer {
 
         assert clientId != null;
         ExternalContext externalContext = context.getExternalContext();
-        Map<String, String> requestMap = externalContext.getRequestParameterMap();
 
         if (!isMultipartRequest(externalContext)) {
             return;
-        }
-
-        if (requestMap.containsKey(clientId)) {
-            setSubmittedValue(component, requestMap.get(clientId));
         }
 
         HttpServletRequest request = (HttpServletRequest) externalContext.getRequest();

@@ -121,7 +121,9 @@ public class PropertyEditorHelper {
         } else {
             message = ce.getFacesMessage();
             if (message == null) {
-                message = MessageFactory.getMessage(context, UIInput.CONVERSION_MESSAGE_ID);
+                message = component != null
+                        ? MessageFactory.getMessage(context, UIInput.CONVERSION_MESSAGE_ID, MessageFactory.getLabel(context, component))
+                        : MessageFactory.getMessage(context, UIInput.CONVERSION_MESSAGE_ID);
                 if (message.getDetail() == null) {
                     message.setDetail(ce.getMessage());
                 }
