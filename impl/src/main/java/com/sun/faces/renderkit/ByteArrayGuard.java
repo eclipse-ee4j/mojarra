@@ -16,8 +16,10 @@
 
 package com.sun.faces.renderkit;
 
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -31,13 +33,11 @@ import javax.crypto.spec.SecretKeySpec;
 import javax.naming.InitialContext;
 import javax.naming.NamingException;
 
-import com.sun.faces.RIConstants;
 import com.sun.faces.util.CryptoPool;
 import com.sun.faces.util.FacesLogger;
 
 import jakarta.faces.FacesException;
 import jakarta.faces.context.FacesContext;
-import jakarta.servlet.http.HttpSession;
 
 /**
  * <p>
@@ -65,24 +65,48 @@ public final class ByteArrayGuard {
     private static final String KEY_ALGORITHM = "AES";
     private static final String CIPHER_CODE = "AES/CBC/PKCS5Padding";
     private static final String MAC_CODE = "HmacSHA256";
-    private static final String SK_SESSION_KEY = RIConstants.FACES_PREFIX + "SK";
+    private static final String ENCRYPTION_UNAVAILABLE = "Unexpected exception initializing encryption. State can neither be encrypted nor decrypted.";
+    private static final byte[] ENCRYPTION_KEY_LABEL = "encryption".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] MAC_KEY_LABEL = "mac".getBytes(StandardCharsets.US_ASCII);
     private static final String MAC_DID_NOT_VERIFY = "MAC did not verify! The state was encrypted with another key, e.g. by another server or before a"
             + " restart, or it was tampered with. Set a fixed AES key in the faces/ClientSideSecretKey env-entry.";
     private static final SecureRandom RANDOM = new SecureRandom();
     private final CryptoPool<CipherAndMac> ciphersAndMacs = new CryptoPool<>(() -> new CipherAndMac(Cipher.getInstance(CIPHER_CODE), Mac.getInstance(MAC_CODE)));
-    private SecretKey sk;
+    private final SecretKey encryptionKey;
+    private final SecretKey macKey;
 
     // ------------------------------------------------------------ Constructors
 
+    /**
+     * Creates a guard with the AES key of the <code>faces/ClientSideSecretKey</code> env-entry, or with a generated AES
+     * key when there is no such env-entry.
+     */
     public ByteArrayGuard() {
+        this(getSecretKey());
+    }
 
-        try {
-            setupKeyAndMac();
-        } catch (Exception e) {
-            if (LOGGER.isLoggable(Level.SEVERE)) {
-                LOGGER.log(Level.SEVERE, "Unexpected exception initializing encryption." + "  No encryption will be performed.", e);
+    /**
+     * Creates a guard with the given AES key. The keys for encryption and for the MAC are derived from it, so that neither
+     * is used for both.
+     *
+     * @param secretKey the AES key, or <code>null</code> when it could not be obtained, in which case encrypt and decrypt
+     * return <code>null</code>
+     */
+    ByteArrayGuard(SecretKey secretKey) {
+        SecretKey derivedEncryptionKey = null;
+        SecretKey derivedMacKey = null;
+
+        if (secretKey != null) {
+            try {
+                derivedEncryptionKey = deriveKey(secretKey, ENCRYPTION_KEY_LABEL, secretKey.getEncoded().length, KEY_ALGORITHM);
+                derivedMacKey = deriveKey(secretKey, MAC_KEY_LABEL, MAC_LENGTH, MAC_CODE);
+            } catch (GeneralSecurityException e) {
+                LOGGER.log(Level.SEVERE, ENCRYPTION_UNAVAILABLE, e);
             }
         }
+
+        encryptionKey = derivedEncryptionKey;
+        macKey = derivedMacKey;
     }
 
     // ---------------------------------------------------------- Public Methods
@@ -101,10 +125,9 @@ public final class ByteArrayGuard {
             byte[] iv = new byte[16];
             RANDOM.nextBytes(iv);
             IvParameterSpec ivspec = new IvParameterSpec(iv);
-            SecretKey secKey = getSecretKey(facesContext);
             return ciphersAndMacs.apply(crypto -> {
-                crypto.cipher.init(Cipher.ENCRYPT_MODE, secKey, ivspec);
-                crypto.mac.init(secKey);
+                crypto.cipher.init(Cipher.ENCRYPT_MODE, encryptionKey, ivspec);
+                crypto.mac.init(macKey);
                 crypto.mac.update(iv);
                 // encrypt the plaintext
                 byte[] encdata = crypto.cipher.doFinal(bytes);
@@ -113,9 +136,7 @@ public final class ByteArrayGuard {
                 return concatBytes(tmp, encdata);
             });
         } catch (GeneralSecurityException | IllegalStateException e) {
-            if (LOGGER.isLoggable(Level.SEVERE)) {
-                LOGGER.log(Level.SEVERE, "Unexpected exception initializing encryption." + "  No encryption will be performed.", e);
-            }
+            LOGGER.log(Level.SEVERE, "Encrypting state failed.", e);
             return null;
         }
     }
@@ -147,12 +168,11 @@ public final class ByteArrayGuard {
             System.arraycopy(bytes, macBytes.length + iv.length, encdata, 0, encdata.length);
 
             IvParameterSpec ivspec = new IvParameterSpec(iv);
-            SecretKey secKey = getSecretKey(facesContext);
             return ciphersAndMacs.apply(crypto -> {
-                crypto.cipher.init(Cipher.DECRYPT_MODE, secKey, ivspec);
+                crypto.cipher.init(Cipher.DECRYPT_MODE, encryptionKey, ivspec);
 
                 // verify MAC by regenerating it and comparing it with the received value
-                crypto.mac.init(secKey);
+                crypto.mac.init(macKey);
                 crypto.mac.update(iv);
                 crypto.mac.update(encdata);
                 byte[] macBytesCalculated = crypto.mac.doFinal();
@@ -183,35 +203,48 @@ public final class ByteArrayGuard {
     // --------------------------------------------------------- Private Methods
 
     /**
-     * Generates secret key. Initializes MAC(s).
+     * @return the AES key of the <code>faces/ClientSideSecretKey</code> env-entry, or a generated AES key when there is no
+     * such env-entry, or <code>null</code> when neither can be obtained
      */
-    private void setupKeyAndMac() {
-
-        /*
-         * Lets see if an encoded key was given to the application, if so use it and skip the code to generate it.
-         */
+    private static SecretKey getSecretKey() {
         try {
-            InitialContext context = new InitialContext();
-            String encodedKeyArray = (String) context.lookup("java:comp/env/faces/ClientSideSecretKey");
-            byte[] keyArray = Base64.getDecoder().decode(encodedKeyArray);
-            sk = new SecretKeySpec(keyArray, KEY_ALGORITHM);
+            SecretKey configuredKey = lookupConfiguredKey();
+            if (configuredKey != null) {
+                return configuredKey;
+            }
+
+            KeyGenerator kg = KeyGenerator.getInstance(KEY_ALGORITHM);
+            kg.init(KEY_LENGTH);
+            return kg.generateKey();
+        } catch (Exception e) {
+            LOGGER.log(Level.SEVERE, ENCRYPTION_UNAVAILABLE, e);
+            return null;
+        }
+    }
+
+    /**
+     * @return the AES key of the <code>faces/ClientSideSecretKey</code> env-entry, or <code>null</code> when there is no
+     * such env-entry
+     */
+    private static SecretKey lookupConfiguredKey() {
+        try {
+            String encodedKeyArray = (String) new InitialContext().lookup("java:comp/env/faces/ClientSideSecretKey");
+            return new SecretKeySpec(Base64.getDecoder().decode(encodedKeyArray), KEY_ALGORITHM);
         } catch (NamingException exception) {
-            if (LOGGER.isLoggable(Level.FINEST)) {
-                LOGGER.log(Level.FINEST, "Unable to find the encoded key.", exception);
-            }
+            LOGGER.log(Level.FINEST, "Unable to find the encoded key.", exception);
+            return null;
         }
+    }
 
-        if (sk == null) {
-            try {
-                KeyGenerator kg = KeyGenerator.getInstance(KEY_ALGORITHM);
-                kg.init(KEY_LENGTH); // 256 if you're using the Unlimited Policy Files
-                sk = kg.generateKey();
-//                System.out.print("SecretKey: " + DatatypeConverter.printBase64Binary(sk.getEncoded()));
-
-            } catch (Exception e) {
-                throw new FacesException(e);
-            }
-        }
+    /**
+     * Derives a key from the given key with HMAC-SHA256 over the given label.
+     *
+     * @return HMAC-SHA256 of the label, keyed with the given key, truncated or zero-padded to <code>length</code> bytes
+     */
+    private static SecretKey deriveKey(SecretKey key, byte[] label, int length, String algorithm) throws GeneralSecurityException {
+        Mac mac = Mac.getInstance(MAC_CODE);
+        mac.init(new SecretKeySpec(key.getEncoded(), MAC_CODE));
+        return new SecretKeySpec(Arrays.copyOf(mac.doFinal(label), length), algorithm);
     }
 
     /**
@@ -230,25 +263,6 @@ public final class ByteArrayGuard {
             throw new FacesException(e);
         }
         return cBytes;
-    }
-
-    private SecretKey getSecretKey(FacesContext facesContext) {
-
-        SecretKey result = sk;
-        Object sessionObj;
-
-        if (null != (sessionObj = facesContext.getExternalContext().getSession(false))) {
-            // Don't break on portlets.
-            if (sessionObj instanceof HttpSession) {
-                HttpSession session = (HttpSession) sessionObj;
-                result = (SecretKey) session.getAttribute(SK_SESSION_KEY);
-                if (null == result) {
-                    session.setAttribute(SK_SESSION_KEY, sk);
-                    result = sk;
-                }
-            }
-        }
-        return result;
     }
 
     private static final class CipherAndMac {

@@ -19,20 +19,31 @@ package com.sun.faces.renderkit;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.stream.IntStream;
 
+import javax.crypto.Cipher;
+import javax.crypto.Mac;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.sun.faces.junit.ConcurrentCalls;
 import com.sun.faces.junit.LogRecords;
@@ -42,6 +53,8 @@ import jakarta.faces.context.ExternalContext;
 import jakarta.faces.context.FacesContext;
 
 class ByteArrayGuardTest {
+
+    private static final SecretKey KEY = new SecretKeySpec(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 }, "AES");
 
     private FacesContext context;
 
@@ -57,6 +70,71 @@ class ByteArrayGuardTest {
         byte[] state = "view state".getBytes(UTF_8);
 
         assertArrayEquals(state, guard.decrypt(context, guard.encrypt(context, state)));
+    }
+
+    /**
+     * Every server of a cluster with the same configured key reads the states of the others.
+     */
+    @Test
+    void stateEncryptedWithSameKeyIsReadByOtherGuard() {
+        byte[] state = "view state".getBytes(UTF_8);
+
+        assertArrayEquals(state, new ByteArrayGuard(KEY).decrypt(context, new ByteArrayGuard(KEY).encrypt(context, state)));
+    }
+
+    /**
+     * The key is never put into the session, where it would be stored and replicated with the session.
+     */
+    @Test
+    void sessionIsNotUsed() {
+        ByteArrayGuard guard = new ByteArrayGuard(KEY);
+
+        guard.decrypt(context, guard.encrypt(context, "view state".getBytes(UTF_8)));
+
+        verifyNoInteractions(context.getExternalContext());
+    }
+
+    /**
+     * The key for the encryption and the key for the MAC are derived from the configured key with HMAC-SHA256 over a
+     * label each, so that no key is used for both, and the configured key is used for neither.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = { 16, 24, 32 })
+    void stateIsProtectedWithKeysDerivedFromConfiguredKey(int keyLength) throws Exception {
+        SecretKey key = new SecretKeySpec(Arrays.copyOf(KEY.getEncoded(), keyLength), "AES");
+        byte[] state = "view state".getBytes(UTF_8);
+        byte[] issued = new ByteArrayGuard(key).encrypt(context, state);
+        byte[] mac = Arrays.copyOfRange(issued, 0, ByteArrayGuard.MAC_LENGTH);
+        byte[] iv = Arrays.copyOfRange(issued, ByteArrayGuard.MAC_LENGTH, ByteArrayGuard.MAC_LENGTH + ByteArrayGuard.IV_LENGTH);
+        byte[] data = Arrays.copyOfRange(issued, ByteArrayGuard.MAC_LENGTH + ByteArrayGuard.IV_LENGTH, issued.length);
+        byte[] macKey = hmac(key.getEncoded(), "mac".getBytes(UTF_8));
+        byte[] encryptionKey = Arrays.copyOf(hmac(key.getEncoded(), "encryption".getBytes(UTF_8)), keyLength);
+
+        assertArrayEquals(mac, hmac(macKey, iv, data));
+        assertFalse(MessageDigest.isEqual(mac, hmac(key.getEncoded(), iv, data)));
+        Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
+        cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(encryptionKey, "AES"), new IvParameterSpec(iv));
+        assertArrayEquals(state, cipher.doFinal(data));
+    }
+
+    /**
+     * A key which could not be obtained leaves the guard unable to encrypt and decrypt, without throwing.
+     */
+    @Test
+    void guardWithoutKeyNeitherEncryptsNorDecrypts() {
+        ByteArrayGuard guard = new ByteArrayGuard(null);
+
+        assertNull(guard.encrypt(context, "view state".getBytes(UTF_8)));
+        assertNull(guard.decrypt(context, new byte[ByteArrayGuard.MAC_LENGTH + ByteArrayGuard.IV_LENGTH + ByteArrayGuard.IV_LENGTH]));
+    }
+
+    private static byte[] hmac(byte[] key, byte[]... parts) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(key, "HmacSHA256"));
+        for (byte[] part : parts) {
+            mac.update(part);
+        }
+        return mac.doFinal();
     }
 
     /**
