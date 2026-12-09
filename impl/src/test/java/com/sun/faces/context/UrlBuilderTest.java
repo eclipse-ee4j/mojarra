@@ -17,6 +17,7 @@
 package com.sun.faces.context;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -24,6 +25,7 @@ import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import jakarta.faces.context.ExternalContext;
@@ -108,6 +110,30 @@ class UrlBuilderTest {
         when(clientWindow.getId()).thenReturn(ID);
 
         assertEquals("/page.xhtml?a=b&jfwid=" + ENCODED_ID, new UrlBuilder("/page.xhtml?a=b", UTF_8.name()).createUrl());
+    }
+
+    @Test
+    void createUrlStartsQueryStringWithIdWhenEveryParameterValueIsNull() {
+        when(clientWindow.getId()).thenReturn("id");
+
+        assertEquals("/page.xhtml?jfwid=id", new UrlBuilder("/page.xhtml", UTF_8.name()).addParameters(Map.of("p", singletonList(null))).createUrl());
+    }
+
+    @Test
+    void createUrlAppendsIdToQueryStringWhenEveryParameterValueIsNull() {
+        when(clientWindow.getId()).thenReturn("id");
+
+        assertEquals("/page.xhtml?a=b&jfwid=id", new UrlBuilder("/page.xhtml?a=b", UTF_8.name()).addParameters(Map.of("p", singletonList(null))).createUrl());
+    }
+
+    @Test
+    void createUrlSkipsNullParameterValueNextToOtherParameter() {
+        when(clientWindow.getId()).thenReturn("id");
+        Map<String, List<String>> parameters = new LinkedHashMap<>();
+        parameters.put("p", singletonList(null));
+        parameters.put("q", List.of("1"));
+
+        assertEquals("/page.xhtml?q=1&jfwid=id", new UrlBuilder("/page.xhtml", UTF_8.name()).addParameters(parameters).createUrl());
     }
 
     @Test
