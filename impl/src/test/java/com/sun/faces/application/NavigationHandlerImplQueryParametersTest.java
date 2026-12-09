@@ -20,7 +20,6 @@ import static com.sun.faces.application.NavigationHandlerImpl.getQueryParameters
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.ArrayList;
@@ -84,7 +83,7 @@ class NavigationHandlerImplQueryParametersTest {
 
     @Test
     void elementWithoutValueIsIgnored() {
-        assertNull(getQueryParameters("q", UTF_8.name()));
+        assertEquals(Map.of(), getQueryParameters("q", UTF_8.name()));
     }
 
     @Test
