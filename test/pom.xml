@@ -104,6 +104,10 @@
         <module>issue6189</module>
         <module>issue6194</module>
         <module>issue6205</module>
+        <module>issue6209</module>
+        <module>issue6210</module>
+        <module>issue6211</module>
+        <module>issue6212</module>
     </modules>
 
     <properties>

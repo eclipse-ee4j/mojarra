@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<!--
+
+    Copyright (c) Contributors to Eclipse Foundation.
+
+    This program and the accompanying materials are made available under the
+    terms of the Eclipse Public License v. 2.0, which is available at
+    http://www.eclipse.org/legal/epl-2.0.
+
+    This Source Code may also be made available under the following Secondary
+    Licenses when the conditions for such availability set forth in the
+    Eclipse Public License v. 2.0 are satisfied: GNU General Public License,
+    version 2 with the GNU Classpath Exception, which is available at
+    https://www.gnu.org/software/classpath/license.html.
+
+    SPDX-License-Identifier: EPL-2.0 OR GPL-2.0 WITH Classpath-exception-2.0
+
+-->
+<html lang="en"
+    xmlns="http://www.w3.org/1999/xhtml"
+    xmlns:h="jakarta.faces.html"
+>
+    <h:head>
+        <title>start</title>
+    </h:head>
+    <h:body>
+        <h:link id="outcomeLink" outcome="target?q=Laurel+%26+Hardy" value="outcome"/>
+        <h:button id="outcomeButton" outcome="target?q=Laurel+%26+Hardy" value="outcome"/>
+        <h:link id="whitespaceLink" outcome="target?q=+x+" value="whitespace"/>
+        <h:button id="whitespaceButton" outcome="target?q=+x+" value="whitespace"/>
+        <h:link id="plusLink" outcome="plus" value="plus"/>
+        <h:button id="plusButton" outcome="plus" value="plus"/>
+        <h:link id="percentLink" outcome="percent" value="percent"/>
+        <h:button id="percentButton" outcome="percent" value="percent"/>
+        <h:link id="expressionLink" outcome="expression" value="expression"/>
+        <h:button id="expressionButton" outcome="expression" value="expression"/>
+        <h:outputLink id="outcomeBookmarkableLink" value="#{issue6209.getBookmarkableURL('target?q=Laurel+%26+Hardy')}">outcome</h:outputLink>
+        <h:outputLink id="whitespaceBookmarkableLink" value="#{issue6209.getBookmarkableURL('target?q=+x+')}">whitespace</h:outputLink>
+        <h:outputLink id="plusBookmarkableLink" value="#{issue6209.getBookmarkableURL('plus')}">plus</h:outputLink>
+        <h:outputLink id="percentBookmarkableLink" value="#{issue6209.getBookmarkableURL('percent')}">percent</h:outputLink>
+        <h:outputLink id="expressionBookmarkableLink" value="#{issue6209.getBookmarkableURL('expression')}">expression</h:outputLink>
+        <h:form id="form">
+            <h:commandButton id="outcomeRedirect" action="target?q=Laurel+%26+Hardy&amp;faces-redirect=true" value="outcome"/>
+            <h:commandButton id="whitespaceRedirect" action="target?q=+x+&amp;faces-redirect=true" value="whitespace"/>
+            <h:commandButton id="plusRedirect" action="plus" value="plus"/>
+            <h:commandButton id="percentRedirect" action="percent" value="percent"/>
+            <h:commandButton id="expressionRedirect" action="expression" value="expression"/>
+        </h:form>
+    </h:body>
+</html>
