@@ -137,6 +137,14 @@ class UrlBuilderTest {
     }
 
     @Test
+    void addParametersEncodesNames() {
+        when(clientWindow.isClientWindowRenderModeEnabled(facesContext)).thenReturn(false);
+
+        assertEquals("/page.xhtml?a%26b+c%27=1&d%3De=2", new UrlBuilder("/page.xhtml", UTF_8.name())
+            .addParameters("a&b c'", List.of("1")).addParameters(Map.of("d=e", List.of("2"))).createUrl());
+    }
+
+    @Test
     void encodeActionURLEncodesId() {
         when(clientWindow.getId()).thenReturn(ID);
         HttpServletResponse response = mock(HttpServletResponse.class);

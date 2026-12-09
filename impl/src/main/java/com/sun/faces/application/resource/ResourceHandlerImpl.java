@@ -302,11 +302,9 @@ public class ResourceHandlerImpl extends ResourceHandler {
         assert resourceId.startsWith(RESOURCE_IDENTIFIER);
 
         Resource resource = null;
-        String resourceName = null;
+        String resourceName = getResourceName(resourceId);
         String libraryName = null;
-        if (RESOURCE_IDENTIFIER.length() < resourceId.length()) {
-            resourceName = resourceId.substring(RESOURCE_IDENTIFIER.length() + 1);
-            assert resourceName != null;
+        if (resourceName != null) {
             libraryName = context.getExternalContext().getRequestParameterMap().get("ln");
 
             boolean createResource;
@@ -585,6 +583,16 @@ public class ResourceHandlerImpl extends ResourceHandler {
      */
     private String getContentType(FacesContext ctx, String resourceName) {
         return ctx.getExternalContext().getMimeType(removeQueryString(resourceName));
+    }
+
+    /**
+     * @param resourceId the normalized resource request path, starting with {@link ResourceHandler#RESOURCE_IDENTIFIER}
+     * @return the resource name after {@link ResourceHandler#RESOURCE_IDENTIFIER} and its separator, or <code>null</code>
+     * when the path has no resource name
+     */
+    static String getResourceName(String resourceId) {
+        int nameIndex = RESOURCE_IDENTIFIER.length() + 1;
+        return nameIndex < resourceId.length() ? resourceId.substring(nameIndex) : null;
     }
 
     /**

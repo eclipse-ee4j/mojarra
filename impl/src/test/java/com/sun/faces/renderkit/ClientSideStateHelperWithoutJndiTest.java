@@ -81,6 +81,14 @@ class ClientSideStateHelperWithoutJndiTest extends JUnitFacesTestCaseBase {
     }
 
     @Test
+    void aStateWhichIsNotBase64IsNotRead() throws Exception {
+        ClientSideStateHelper helper = withoutJndi(ClientSideStateHelper::new);
+        postViewState("!!!x");
+
+        assertNull(withoutJndi(() -> helper.getState(facesContext, VIEW_ID)));
+    }
+
+    @Test
     void aStateWhichWasProtectedIsRead() throws Exception {
         ClientSideStateHelper helper = withoutJndi(ClientSideStateHelper::new);
         StringBuilder out = new StringBuilder();

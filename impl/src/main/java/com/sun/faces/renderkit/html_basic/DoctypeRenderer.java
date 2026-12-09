@@ -47,7 +47,18 @@ public class DoctypeRenderer extends Renderer {
         context.getResponseWriter();
     }
 
+    /**
+     * Returns the doctype declaration of the given doctype.
+     *
+     * @param doctype the doctype
+     * @return the doctype declaration
+     * @throws IllegalArgumentException when the root element, public or system identifier contains a character which could
+     * end the declaration or its quoted identifier, as a doctype declaration cannot escape it
+     */
     public static String toString(Doctype doctype) {
+        requireDoctypeSafe("rootElement", doctype.getRootElement());
+        requireDoctypeSafe("public", doctype.getPublic());
+        requireDoctypeSafe("system", doctype.getSystem());
         StringBuilder stringBuilder = new StringBuilder(64);
         stringBuilder.append("<!DOCTYPE ").append(doctype.getRootElement());
 
@@ -65,6 +76,23 @@ public class DoctypeRenderer extends Renderer {
 
         stringBuilder.append(">");
         return stringBuilder.toString();
+    }
+
+    private static void requireDoctypeSafe(String attribute, String value) {
+        if (value == null) {
+            return;
+        }
+
+        for (int i = 0; i < value.length(); i++) {
+            switch (value.charAt(i)) {
+            case '<':
+            case '>':
+            case '"':
+                throw new IllegalArgumentException("Doctype " + attribute + " must not contain <, > or \"");
+            default:
+                break;
+            }
+        }
     }
 
 }

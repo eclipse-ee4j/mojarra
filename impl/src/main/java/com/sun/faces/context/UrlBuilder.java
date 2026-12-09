@@ -87,7 +87,7 @@ class UrlBuilder {
         if (name == null || name.trim().length() == 0) {
             throw new IllegalArgumentException("Parameter name cannot be empty");
         }
-        addValuesToParameter(name.trim(), values, true);
+        addValuesToParameter(encode(name.trim()), values, true);
 
         return this;
     }
@@ -100,7 +100,7 @@ class UrlBuilder {
                 }
                 List<String> values = entry.getValue();
                 List<String> retValues = values.stream().filter(Objects::nonNull).collect(Collectors.toList());
-                addValuesToParameter(entry.getKey().trim(), retValues, true);
+                addValuesToParameter(encode(entry.getKey().trim()), retValues, true);
             }
         }
 
@@ -242,16 +242,7 @@ class UrlBuilder {
         List<String> values = new ArrayList<>();
         if (valuesRef != null) {
             for (Iterator<String> it = valuesRef.iterator(); it.hasNext();) {
-                String string = it.next();
-                if (encoding != null) {
-                    try {
-                        values.add(URLEncoder.encode(string, encoding));
-                    } catch (UnsupportedEncodingException ex) {
-                        throw new RuntimeException(ex);
-                    }
-                } else {
-                    values.add(string);
-                }
+                values.add(encode(it.next()));
             }
             values.removeAll(NULL_LIST);
         }
@@ -322,6 +313,18 @@ class UrlBuilder {
     }
 
     // --------------------------------------------------------- Private Methods
+
+    private String encode(String string) {
+        if (encoding == null) {
+            return string;
+        }
+
+        try {
+            return URLEncoder.encode(string, encoding);
+        } catch (UnsupportedEncodingException ex) {
+            throw new RuntimeException(ex);
+        }
+    }
 
     private static void appendParameter(StringBuilder url, String name, String value, Charset charset) {
         url.append(URLEncoder.encode(name, charset)).append(PARAMETER_NAME_VALUE_SEPARATOR).append(URLEncoder.encode(String.valueOf(value), charset));

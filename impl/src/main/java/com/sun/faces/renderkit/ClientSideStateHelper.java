@@ -216,7 +216,12 @@ public class ClientSideStateHelper extends StateHelper {
         ObjectInputStream ois = null;
         InputStream bis = null;
         try {
-            byte[] bytes = Base64.getDecoder().decode(stateString);
+            byte[] bytes;
+            try {
+                bytes = Base64.getDecoder().decode(stateString);
+            } catch (IllegalArgumentException e) {
+                return null;
+            }
 
             if (guard != null) {
                 bytes = guard.decrypt(ctx, bytes);
