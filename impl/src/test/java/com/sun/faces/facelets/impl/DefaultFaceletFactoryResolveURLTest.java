@@ -301,11 +301,7 @@ class DefaultFaceletFactoryResolveURLTest {
     void aRelativePathIntoTheContractsDirectoryIsDeniedWithinTheRealPathOfTheWebappRoot() throws Exception {
         String webapp = webappDirectoryUrl();
         DefaultFaceletFactory directoryUrlWebapp = factoryWithWebappRoot(DIRECTORY_URL_ROOT, webappDirectory.toString());
-        ResourceManager manager = mock(ResourceManager.class);
-        when(manager.isContractsResource(anyString())).thenAnswer(invocation -> invocation.<String>getArgument(0).startsWith("contracts/"));
-        Field managerField = DefaultFaceletFactory.class.getDeclaredField("manager");
-        managerField.setAccessible(true);
-        managerField.set(directoryUrlWebapp, manager);
+        installContractsDirectory(directoryUrlWebapp);
 
         assertTrue(directoryUrlWebapp.isContractsResourceAccessDenied(url(webapp + "page.xhtml"), "contracts/theme/inner.xhtml"));
         assertFalse(directoryUrlWebapp.isContractsResourceAccessDenied(url(webapp + "contracts/theme/page.xhtml"), "inner.xhtml"));
@@ -332,6 +328,46 @@ class DefaultFaceletFactoryResolveURLTest {
         URL library = url(ARCHIVED_LIBRARY + "archived/page.xhtml");
 
         assertEquals('/' + library.getFile(), directoryUrlWebapp.getAlias(library));
+    }
+
+    /**
+     * The resolved url is the key a Facelet is cached under, so every spelling of a relative path to one file resolves to
+     * one url: a query string or a fragment is dropped and a run of slashes counts as one.
+     */
+    @Test
+    void everySpellingOfARelativePathToOneFaceletResolvesToOneUrl() throws Exception {
+        String expected = WEBAPP + "inc/sub/included.xhtml";
+
+        for (String path : new String[] { "inc/sub/included.xhtml", "inc/sub/included.xhtml?v=1", "inc/sub/included.xhtml#top",
+                "inc//sub/included.xhtml", "inc///sub//included.xhtml?a#b" }) {
+            assertEquals(expected, resolve(WEBAPP + "page.xhtml", path), path);
+        }
+    }
+
+    @Test
+    void aRelativePathOfOnlyAQueryStringOrAFragmentIsRejected() {
+        assertRejected(WEBAPP + "page.xhtml", "?v=1");
+        assertRejected(WEBAPP + "page.xhtml", "#top");
+    }
+
+    /**
+     * The contracts check and the resolution see the same canonical path, so a run of slashes ahead of a parent segment
+     * cannot point the check at one directory and the resolution at the contracts directory.
+     */
+    @Test
+    void aRelativePathIntoTheContractsDirectoryIsDeniedWhateverItsSpelling() throws Exception {
+        installContractsDirectory(factory);
+
+        assertTrue(factory.isContractsResourceAccessDenied(url(WEBAPP + "page.xhtml"), "x//../contracts/theme/inner.xhtml"));
+        assertTrue(factory.isContractsResourceAccessDenied(url(WEBAPP + "page.xhtml"), "contracts/theme/inner.xhtml?v=1"));
+    }
+
+    private static void installContractsDirectory(DefaultFaceletFactory factory) throws ReflectiveOperationException {
+        ResourceManager manager = mock(ResourceManager.class);
+        when(manager.isContractsResource(anyString())).thenAnswer(invocation -> invocation.<String>getArgument(0).startsWith("contracts/"));
+        Field managerField = DefaultFaceletFactory.class.getDeclaredField("manager");
+        managerField.setAccessible(true);
+        managerField.set(factory, manager);
     }
 
     private String webappDirectoryUrl() throws IOException {
