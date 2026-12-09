@@ -43,6 +43,20 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
     };
 
     /**
+     * Get a property of the given form, also when a field of the form is named like the property.
+     * @ignore
+     */
+    var getFormProperty = function(form, name) {
+        for (var prototype = HTMLFormElement.prototype; prototype; prototype = Object.getPrototypeOf(prototype)) {
+            var descriptor = Object.getOwnPropertyDescriptor(prototype, name);
+            if (descriptor) {
+                return descriptor.get ? descriptor.get.call(form) : descriptor.value;
+            }
+        }
+        return form[name];
+    };
+
+    /**
      * Get the nonce from faces.js script for CSP support.
      * @ignore
      */
@@ -156,6 +170,15 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
         var errorListeners = [];
 
         var delayHandler = null;
+
+        /**
+         * Escape the characters which have a special meaning in a regular expression.
+         * @ignore
+         */
+        var escapeRegExp = function escapeRegExp(string) {
+            return string.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        };
+
         /**
          * Determine if the current browser is part of Microsoft's failed attempt at
          * standards modification.
@@ -236,7 +259,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
             // form.
             if (typeof context !== 'undefined' && context !== null &&
                 context.includesInputFile &&
-                context.form.enctype === "multipart/form-data") {
+                getFormProperty(context.form, "enctype") === "multipart/form-data") {
                 returnVal = new FrameTransport(context);
                 return returnVal;
             }
@@ -356,10 +379,10 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
              */
             send: function(data) {
                 var evt = {};
-                this.context.form.target = this.frame.name;
-                this.context.form.method = this.method;
+                this.context.form.setAttribute("target", this.frame.name);
+                this.context.form.setAttribute("method", this.method);
                 if (this.url) {
-                    this.context.form.action = this.url;
+                    this.context.form.setAttribute("action", this.url);
                 }
 
                 this.readyState = 3;
@@ -388,7 +411,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                     }
                 }
                 this.requestParams.push(this.FRAME_PARTIAL_ID);
-                this.context.form.submit();
+                getFormProperty(this.context.form, "submit").call(this.context.form);
             },
 
             /**
@@ -536,14 +559,19 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
         var getFormsToUpdate = function getFormsToUpdate(context, hiddenStateFieldName) {
             var formsToUpdate = [];
 
+            var isUpdatable = function(form) {
+                var id = getFormProperty(form, "id");
+                return id
+                    && id.indexOf(context.namingContainerPrefix) == 0
+                    && getFormProperty(form, "method") == "post"
+                    && getFormProperty(form, "elements");
+            };
+
             var add = function(element) {
                 if (element) {
                     if (element.nodeName
                         && element.nodeName.toLowerCase() == "form"
-                        && element.method == "post"
-                        && element.id
-                        && element.elements
-                        && element.id.indexOf(context.namingContainerPrefix) == 0)
+                        && isUpdatable(element))
                     {
                         formsToUpdate.push(element);
                     }
@@ -582,10 +610,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                 var form = allForms[i];
 
                 if (formsToUpdate.indexOf(form) < 0
-                    && form.method == "post"
-                    && form.id
-                    && form.elements
-                    && form.id.indexOf(context.namingContainerPrefix) == 0
+                    && isUpdatable(form)
                     && typeof getHiddenStateField(form, hiddenStateFieldName, context.namingContainerPrefix) == "undefined")
                 {
                     formsToUpdate.push(form);
@@ -1466,7 +1491,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
             if (encodedUrlElement) {
                 return encodedUrlElement;
             } else {
-                var formElements = form.elements;
+                var formElements = getFormProperty(form, "elements");
                 for (var i = 0, length = formElements.length; i < length; i++) {
                     var formElement = formElements[i];
                     if (formElement.name && (formElement.name.indexOf('jakarta.faces.encodedURL') >= 0)) {
@@ -1521,7 +1546,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                 return field;
             }
             else {
-                var formElements = form.elements;
+                var formElements = getFormProperty(form, "elements");
 
                 for (var i = 0, length = formElements.length; i < length; i++) {
                     var formElement = formElements[i];
@@ -1548,8 +1573,8 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
             var scripts = []; // temp holding value for array of script nodes
 
             id = updateElement.getAttribute('id');
-            var viewStateRegex = new RegExp(context.namingContainerPrefix + "jakarta.faces.ViewState" + faces.separatorchar + ".+$");
-            var windowIdRegex = new RegExp(context.namingContainerPrefix + "jakarta.faces.ClientWindow" + faces.separatorchar + ".+$");
+            var viewStateRegex = new RegExp(escapeRegExp(context.namingContainerPrefix + "jakarta.faces.ViewState" + faces.separatorchar) + ".+$");
+            var windowIdRegex = new RegExp(escapeRegExp(context.namingContainerPrefix + "jakarta.faces.ClientWindow" + faces.separatorchar) + ".+$");
 
             if (id.match(viewStateRegex)) {
                 updateHiddenStateFields(updateElement, context, "jakarta.faces.ViewState");
@@ -1775,13 +1800,13 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                 //boolean attribute handling code for all browsers
                 if (name === 'disabled') {
                     target.disabled = value === 'disabled' || value === 'true';
-                    return;
+                    continue;
                 } else if (name === 'checked') {
                     target.checked = value === 'checked' || value === 'on' || value === 'true';
-                    return;
+                    continue;
                 } else if (name == 'readonly') {
                     target.readOnly = value === 'readonly' || value === 'true';
-                    return;
+                    continue;
                 }
 
                 if (!isIE()) {
@@ -2665,7 +2690,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                 }
 
                 context.form = form;
-                context.formId = form.id;
+                context.formId = getFormProperty(form, "id");
 
                 var viewState = faces.getViewState(form);
 
@@ -2703,7 +2728,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                         all = options.execute.indexOf("@all");
                         if (all < 0) {
                             options.execute = options.execute.replace("@this", element.id);
-                            options.execute = options.execute.replace("@form", form.id);
+                            options.execute = options.execute.replace("@form", context.formId);
                             var temp = options.execute.split(' ');
                             if (!isInArray(temp, element.name)) {
                                 options.execute = element.name + " " + options.execute;
@@ -2727,7 +2752,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                         all = options.render.indexOf("@all");
                         if (all < 0) {
                             options.render = options.render.replace("@this", element.id);
-                            options.render = options.render.replace("@form", form.id);
+                            options.render = options.render.replace("@form", context.formId);
                             if (namingContainerPrefix) {
                             	options.render = namespaceParametersIfNecessary(options.render, element.name, namingContainerPrefix);
                             }
@@ -2756,7 +2781,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                 // check the execute ids to see if any include an input of type "file"
                 context.includesInputFile = false;
                 var ids = options.execute.split(" ");
-                if (ids == "@all") { ids = [ form.id ]; }
+                if (ids == "@all") { ids = [ context.formId ]; }
                 if (ids) {
                     for (var i = 0; i < ids.length; i++) {
                         var elem = document.getElementById(ids[i]);
@@ -2811,7 +2836,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
 
                 var encodedUrlField = getEncodedUrlElement(form);
                 if (typeof encodedUrlField == 'undefined') {
-                    args["url"] = form.action;
+                    args["url"] = getFormProperty(form, "action");
                 } else {
                     args["url"] = encodedUrlField.value;
                 }
@@ -3248,7 +3273,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
         if (!form) {
             throw new Error("faces.getViewState:  form must be set");
         }
-        var els = form.elements;
+        var els = getFormProperty(form, "elements");
         var len = els.length;
         // create an array which we'll use to hold all the intermediate strings
         // this bypasses a problem in IE when repeatedly concatenating very
@@ -3338,7 +3363,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
             if (windowIdElement) {
                 return windowIdElement;
             } else {
-                var formElements = form.elements;
+                var formElements = getFormProperty(form, "elements");
                 for (var i = 0, length = formElements.length; i < length; i++) {
                     var formElement = formElements[i];
                     if (formElement.name && (formElement.name.indexOf(WIN_ID) >= 0)) {
@@ -3408,11 +3433,16 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
          */
         var fetchWindowIdFromURL = function () {
             var href = window.location.href;
-            var windowId = "windowId";
-            var regex = new RegExp("[\\?&]" + windowId + "=([^&#\\;]*)");
+            var regex = new RegExp("[\\?&]jfwid=([^&#\\;]*)");
             var results = regex.exec(href);
             //initial trial over the url and a regexp
-            if (results != null) return results[1];
+            if (results != null) {
+                try {
+                    return decodeURIComponent(results[1]);
+                } catch (e) {
+                    return null;
+                }
+            }
             return null;
         }
 
@@ -3777,49 +3807,51 @@ if (typeof OpenAjax !== "undefined" &&
 var mojarra = mojarra || {};
 
 
-/**
- * This function deletes any hidden parameters added
- * to the form by checking for a variable called 'adp'
- * defined on the form.  If present, this variable will
- * contain all the params added by 'apf'.
- *
- * @param f - the target form
- */
-mojarra.dpf = function dpf(f) {
-    var adp = f.adp;
-    if (adp !== null) {
-        for (var i = 0; i < adp.length; i++) {
-            f.removeChild(adp[i]);
-        }
-    }
-};
+(function() {
 
-/*
- * This function adds any parameters specified by the
- * parameter 'pvp' to the form represented by param 'f'.
- * Any parameters added will be stored in a variable
- * called 'adp' and stored on the form.
- *
- * @param f - the target form
- * @param pvp - associative array of parameter
- *  key/value pairs to be added to the form as hidden input
- *  fields.
- */
-mojarra.apf = function apf(f, pvp) {
-    var adp = new Array();
-    f.adp = adp;
-    var i = 0;
-    for (var k in pvp) {
-        if (pvp.hasOwnProperty(k)) {
-            var p = document.createElement("input");
-            p.type = "hidden";
-            p.name = k;
-            p.value = pvp[k];
-            f.appendChild(p);
-            adp[i++] = p;
+    var addedParameters = new WeakMap();
+
+    /**
+     * This function deletes any hidden parameters which 'apf' added to the form.
+     *
+     * @param f - the target form
+     */
+    mojarra.dpf = function dpf(f) {
+        var adp = addedParameters.get(f);
+        if (adp) {
+            for (var i = 0; i < adp.length; i++) {
+                f.removeChild(adp[i]);
+            }
+            adp.length = 0;
         }
-    }
-};
+    };
+
+    /*
+     * This function adds any parameters specified by the
+     * parameter 'pvp' to the form represented by param 'f'.
+     * Any parameters added are remembered for removal by 'dpf'.
+     *
+     * @param f - the target form
+     * @param pvp - associative array of parameter
+     *  key/value pairs to be added to the form as hidden input
+     *  fields.
+     */
+    mojarra.apf = function apf(f, pvp) {
+        var adp = [];
+        addedParameters.set(f, adp);
+        for (var k in pvp) {
+            if (pvp.hasOwnProperty(k)) {
+                var p = document.createElement("input");
+                p.type = "hidden";
+                p.name = k;
+                p.value = pvp[k];
+                f.appendChild(p);
+                adp.push(p);
+            }
+        }
+    };
+
+})();
 
 /*
  * This is called by command link and command button.  It provides
@@ -3836,9 +3868,9 @@ mojarra.apf = function apf(f, pvp) {
  */
 mojarra.cljs = function cljs(f, pvp, t) {
     mojarra.apf(f, pvp);
-    var ft = f.target;
+    var ft = f.getAttribute("target");
     if (t) {
-        f.target = t;
+        f.setAttribute("target", t);
     }
 
     var input = document.createElement('input');
@@ -3847,7 +3879,11 @@ mojarra.cljs = function cljs(f, pvp, t) {
     input.click();
     f.removeChild(input);
 
-    f.target = ft;
+    if (ft === null) {
+        f.removeAttribute("target");
+    } else {
+        f.setAttribute("target", ft);
+    }
     mojarra.dpf(f);
 };
 
