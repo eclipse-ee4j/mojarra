@@ -112,6 +112,17 @@ describe("faces.getViewState", () => {
         form?.remove();
     });
 
+    /**
+     * A browser lets a form field named like a form property hide that property. jsdom does not, so the test hides it
+     * the same way the browser does.
+     */
+    test("serializes the fields also when a form field is named elements", () => {
+        form.appendChild(Object.assign(document.createElement("input"), { type: "hidden", name: "a", value: "1" }));
+        const field = form.appendChild(Object.assign(document.createElement("input"), { type: "text", name: "elements", value: "2" }));
+        Object.defineProperty(form, "elements", { get: () => field, configurable: true });
+        expect((faces.getViewState as Function)(form)).toBe("a=1&elements=2");
+    });
+
     test("throws when form is null", () => {
         expect(() => (faces.getViewState as Function)(null)).toThrow("faces.getViewState:  form must be set");
     });
@@ -353,6 +364,42 @@ describe("faces.getClientWindow", () => {
         form.appendChild(input);
         document.body.appendChild(form);
         expect((faces.getClientWindow as Function)("myForm")).toBe("win1");
+    });
+
+    describe("without a ClientWindow field, from the jfwid request parameter of the page", () => {
+        const page = window.location.href;
+
+        afterEach(() => {
+            window.history.replaceState(null, "", page);
+        });
+
+        test("returns the jfwid value", () => {
+            window.history.replaceState(null, "", "?jfwid=abc123");
+            expect((faces.getClientWindow as Function)()).toBe("abc123");
+        });
+
+        test("returns the jfwid value URL decoded", () => {
+            window.history.replaceState(null, "", "?a=1&jfwid=a%3Ab");
+            expect((faces.getClientWindow as Function)()).toBe("a:b");
+        });
+
+        test("ignores a request parameter named windowId", () => {
+            window.history.replaceState(null, "", "?windowId=abc123");
+            expect((faces.getClientWindow as Function)()).toBeNull();
+        });
+    });
+
+    /**
+     * A browser lets a form field named like a form property hide that property. jsdom does not, so the test hides it
+     * the same way the browser does.
+     */
+    test("finds a prefixed ClientWindow field also when a form field is named elements", () => {
+        form = document.createElement("form");
+        form.appendChild(Object.assign(document.createElement("input"), { type: "hidden", name: "ns:jakarta.faces.ClientWindow", value: "win2" }));
+        const field = form.appendChild(Object.assign(document.createElement("input"), { type: "text", name: "elements" }));
+        Object.defineProperty(form, "elements", { get: () => field, configurable: true });
+        document.body.appendChild(form);
+        expect((faces.getClientWindow as Function)(form)).toBe("win2");
     });
 
     test("returns null for nonexistent DOM id", () => {

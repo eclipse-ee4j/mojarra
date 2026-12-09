@@ -11,6 +11,10 @@ beforeAll(() => loadFacesJs());
 
 const ajax = () => faces.ajax as Record<string, Function>;
 
+function successResponse(changes: string): string {
+    return `<?xml version="1.0" encoding="UTF-8"?><partial-response id=""><changes>${changes}</changes></partial-response>`;
+}
+
 // ---- Namespace structure ----
 
 describe("faces.ajax namespace", () => {
@@ -389,6 +393,85 @@ describe("faces.ajax.request: execute option", () => {
     test("source element is prepended to execute list if missing", () => {
         ajax().request(button, null, { execute: "other" });
         expect(lastXHR().body).toContain("jakarta.faces.partial.execute=testButton+other");
+    });
+});
+
+// ---- request: form fields named like form properties ----
+
+/**
+ * A browser lets a form field named like a form property hide that property. jsdom does not, so the tests hide it the
+ * same way the browser does.
+ */
+describe("faces.ajax.request: form fields named like form properties", () => {
+    let form: HTMLFormElement;
+    let button: HTMLButtonElement;
+
+    beforeEach(() => {
+        installMockXHR();
+        ({ form, button } = createAjaxForm());
+    });
+
+    afterEach(() => {
+        form?.remove();
+        uninstallMockXHR();
+    });
+
+    function hideFormProperty(name: string): void {
+        const field = Object.assign(document.createElement("input"), { type: "text", name });
+        form.appendChild(field);
+        Object.defineProperty(form, name, { get: () => field, configurable: true });
+    }
+
+    test("a field named action does not change the request url", () => {
+        hideFormProperty("action");
+        ajax().request(button, null);
+        expect(lastXHR().url).toBe(new URL("/test/action", window.location.href).href);
+    });
+
+    test("a form without action attribute posts to the current page", () => {
+        form.removeAttribute("action");
+        ajax().request(button, null);
+        expect(lastXHR().url).toBe(window.location.href);
+    });
+
+    test("a field named id does not change what @form resolves to", () => {
+        hideFormProperty("id");
+        ajax().request(button, null, { execute: "@form", render: "@form" });
+        expect(lastXHR().body).toContain("jakarta.faces.partial.execute=testButton+testForm");
+        expect(lastXHR().body).toContain("jakarta.faces.partial.render=testForm");
+    });
+
+    test("a field named method does not keep the view state of the form from being updated", () => {
+        hideFormProperty("method");
+        const viewState = form.querySelector("input[name='jakarta.faces.ViewState']") as HTMLInputElement;
+
+        ajax().request(button, null);
+        lastXHR().respond(200, "", successResponse('<update id="j_id1:jakarta.faces.ViewState:0"><![CDATA[newState]]></update>'));
+
+        expect(viewState.value).toBe("newState");
+    });
+
+    test("a field named elements does not keep the fields of the form out of the request", () => {
+        hideFormProperty("elements");
+        ajax().request(button, null);
+        expect(lastXHR().body).toContain("jakarta.faces.ViewState=testViewState123");
+    });
+
+    test("a field named enctype does not keep a multipart form from being sent as multipart", () => {
+        form.setAttribute("enctype", "multipart/form-data");
+        hideFormProperty("enctype");
+        ajax().request(button, null);
+        expect(lastXHR().body).toBeInstanceOf(FormData);
+    });
+
+    test("a field named id does not keep the view state of the form from being updated", () => {
+        hideFormProperty("id");
+        const viewState = form.querySelector("input[name='jakarta.faces.ViewState']") as HTMLInputElement;
+
+        ajax().request(button, null);
+        lastXHR().respond(200, "", successResponse('<update id="j_id1:jakarta.faces.ViewState:0"><![CDATA[newState]]></update>'));
+
+        expect(viewState.value).toBe("newState");
     });
 });
 
@@ -795,10 +878,6 @@ describe("faces.ajax.response", () => {
         uninstallMockXHR();
     });
 
-    function successResponse(changes: string): string {
-        return `<?xml version="1.0" encoding="UTF-8"?><partial-response id=""><changes>${changes}</changes></partial-response>`;
-    }
-
     test("update element replaces DOM content", () => {
         const target = document.createElement("div");
         target.id = "output";
@@ -991,6 +1070,48 @@ describe("faces.ajax.response", () => {
 
         expect(input.readOnly).toBe(true);
         input.remove();
+    });
+
+    test.each(["disabled", "checked", "readonly"])("attributes element applies attributes following %s", (booleanAttribute) => {
+        const input = document.createElement("input");
+        input.id = "afterBooleanTarget";
+        input.type = "checkbox";
+        input.setAttribute("title", "old");
+        document.body.appendChild(input);
+
+        ajax().request(button, null);
+        const xml = successResponse(`<attributes id="afterBooleanTarget"><attribute name="${booleanAttribute}" value="true"/><attribute name="title" value="new"/></attributes>`);
+        lastXHR().respond(200, "", xml);
+
+        expect(input.getAttribute("title")).toBe("new");
+        input.remove();
+    });
+
+    test.each(["ViewState", "ClientWindow"])("update of a component whose id holds the %s name without its dots replaces the component", (name) => {
+        const target = document.createElement("div");
+        target.id = `testForm:jakartaXfacesX${name}:x`;
+        target.textContent = "old";
+        document.body.appendChild(target);
+        const viewState = form.querySelector("input[name='jakarta.faces.ViewState']") as HTMLInputElement;
+        const clientWindow = form.appendChild(Object.assign(document.createElement("input"), { type: "hidden", name: "jakarta.faces.ClientWindow", value: "testWindow" }));
+
+        ajax().request(button, null);
+        const xml = successResponse(`<update id="testForm:jakartaXfacesX${name}:x"><![CDATA[<div id="testForm:jakartaXfacesX${name}:x">new</div>]]></update>`);
+        lastXHR().respond(200, "", xml);
+
+        expect(document.getElementById(`testForm:jakartaXfacesX${name}:x`)!.textContent).toBe("new");
+        expect(viewState.value).toBe("testViewState123");
+        expect(clientWindow.value).toBe("testWindow");
+        document.getElementById(`testForm:jakartaXfacesX${name}:x`)?.remove();
+    });
+
+    test("update of the view state prefixed by the view root container client id updates the hidden field", () => {
+        const viewState = form.querySelector("input[name='jakarta.faces.ViewState']") as HTMLInputElement;
+
+        ajax().request(button, null);
+        lastXHR().respond(200, "", successResponse('<update id="j_id1:jakarta.faces.ViewState:0"><![CDATA[newState]]></update>'));
+
+        expect(viewState.value).toBe("newState");
     });
 
     test("attributes element sets value attribute", () => {
