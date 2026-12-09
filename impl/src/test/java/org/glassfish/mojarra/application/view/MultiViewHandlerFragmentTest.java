@@ -225,8 +225,8 @@ class MultiViewHandlerFragmentTest extends JUnitFacesTestCaseBase {
     }
 
     /**
-     * URL parameters and a fragment must coexist: the parameters are decoded (then re-encoded by {@code encodeRedirectURL}) and the fragment is appended to the
-     * action URL independently.
+     * URL parameters and a fragment must coexist: the parameters are passed on to {@code encodeRedirectURL}, which encodes them, and the fragment is appended
+     * to the action URL independently.
      */
     @Test
     void getRedirectURL_withParametersAndFragment_bothHonoured() {
@@ -256,13 +256,11 @@ class MultiViewHandlerFragmentTest extends JUnitFacesTestCaseBase {
     }
 
     /**
-     * Encoded parameter values must be URL-decoded before being forwarded to {@code encodeRedirectURL} (the method decodes values using the response encoding).
-     * The fragment must remain unaffected by this decoding step.
+     * Parameter values hold plain values, which are forwarded to {@code encodeRedirectURL} as they are. The fragment stays apart from them.
      */
     @Test
-    void getRedirectURL_withEncodedParamValueAndFragment_paramDecodedFragmentPreserved() {
-        // "hello+world" URL-decodes to "hello world"
-        Map<String, List<String>> params = Map.of("q", List.of("hello+world"));
+    void getRedirectURL_withPlainParamValueAndFragment_paramPassedAsItIsFragmentPreserved() {
+        Map<String, List<String>> params = Map.of("q", List.of("C++ 50%"));
 
         handler.getRedirectURL(testContext, VIEW_ID, params, "footer", false);
 
@@ -272,12 +270,12 @@ class MultiViewHandlerFragmentTest extends JUnitFacesTestCaseBase {
         verify(testExternalContext).encodeRedirectURL(urlCaptor.capture(), paramsCaptor.capture());
 
         assertEquals(
-            "hello world", paramsCaptor.getValue().get("q").get(0),
-            "URL-encoded parameter value must be decoded before being forwarded"
+            "C++ 50%", paramsCaptor.getValue().get("q").get(0),
+            "Plain parameter value must be forwarded as it is"
         );
         assertTrue(
             urlCaptor.getValue().endsWith("#footer"),
-            "Fragment must be preserved after parameter decoding"
+            "Fragment must be preserved"
         );
     }
 

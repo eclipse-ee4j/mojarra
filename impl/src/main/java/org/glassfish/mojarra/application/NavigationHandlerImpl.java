@@ -40,7 +40,6 @@ import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import jakarta.el.ELContext;
@@ -120,8 +119,9 @@ public class NavigationHandlerImpl extends ConfigurableNavigationHandler {
     private boolean development;
     /** Query strings reach here both raw and HTML-escaped, so both forms of the parameter separator are matched. */
     private static final Pattern QUERY_STRING_SEPARATOR = Pattern.compile("&amp;|&");
-    private static final Pattern REDIRECT_EQUALS_TRUE = Pattern.compile("(.*)(faces-redirect=true)(.*)");
-    private static final Pattern INCLUDE_VIEW_PARAMS_EQUALS_TRUE = Pattern.compile("(.*)(includeViewParams=true)(.*)");
+    private static final String FACES_REDIRECT = "faces-redirect";
+    private static final String INCLUDE_VIEW_PARAMS = "includeViewParams";
+    private static final String FACES_INCLUDE_VIEW_PARAMS = "faces-include-view-params";
 
     // ------------------------------------------------------------ Constructors
 
@@ -250,9 +250,7 @@ public class NavigationHandlerImpl extends ConfigurableNavigationHandler {
                 // If at least one of newFlow and currentFlow is not null
                 if (caseStruct.newFlow != null || caseStruct.currentFlow != null) {
                     if (!flowsEqual(caseStruct.newFlow, caseStruct.currentFlow)) {
-                        if (parameters == null) {
-                            parameters = new HashMap<>();
-                        }
+                        parameters = parameters == null ? new LinkedHashMap<>() : new LinkedHashMap<>(parameters);
 
                         // If we are exiting all flows
                         if (caseStruct.newFlow == null) {
@@ -821,6 +819,47 @@ public class NavigationHandlerImpl extends ConfigurableNavigationHandler {
     }
 
     /**
+     * Returns the parameters of the query string of an outcome, with URL-decoded names and values.
+     *
+     * @param queryString the URL-encoded query string of an outcome, without the leading <code>?</code>
+     * @param encoding the character encoding of the query string
+     * @return the parameters of the query string, in their order, empty when the query string holds no parameter; a value which holds an expression is replaced
+     * by an empty string, as it is not evaluated
+     * @throws IllegalArgumentException when a name or a value is not URL-encoded, such as a <code>%</code> without two hex digits
+     */
+    static Map<String, List<String>> getQueryParameters(String queryString, String encoding) {
+        String[] queryElements = QUERY_STRING_SEPARATOR.split(queryString);
+        Map<String, List<String>> parameters = new LinkedHashMap<>(queryElements.length / 2, 1.0f);
+        for (String queryElement : queryElements) {
+            String[] elements = Util.split(queryElement, '=', 2);
+            if (elements.length == 2) {
+                String value = Util.urlDecode(elements[1], encoding);
+                if (value.contains("#{") || value.contains("${")) {
+                    if (LOGGER.isLoggable(Level.INFO)) {
+                        LOGGER.log(Level.INFO, "faces.navigation_invalid_query_string", elements[1]);
+                    }
+                    value = "";
+                }
+                parameters.computeIfAbsent(Util.urlDecode(elements[0], encoding), name -> new ArrayList<>()).add(value);
+            }
+        }
+        return parameters;
+    }
+
+    /**
+     * Removes the flag parameter with the given name from the given parameters, whatever its value, as it is never meant for the target URL. The given
+     * parameters may become empty.
+     *
+     * @param parameters the parameters of an outcome query string
+     * @param name the name of the flag parameter
+     * @return <code>true</code> if the flag parameter was present and one of its values is <code>true</code>
+     */
+    static boolean removeFlag(Map<String, List<String>> parameters, String name) {
+        List<String> values = parameters.remove(name);
+        return values != null && values.contains("true");
+    }
+
+    /**
      * <p>
      * Create a navigation case based on content within the outcome.
      * </p>
@@ -849,7 +888,6 @@ public class NavigationHandlerImpl extends ConfigurableNavigationHandler {
         }
 
         int questionMark = viewIdToTest.indexOf('?');
-        String queryString;
         if (-1 != questionMark) {
             int viewIdLen = viewIdToTest.length();
             if (viewIdLen <= questionMark + 1) {
@@ -865,46 +903,19 @@ public class NavigationHandlerImpl extends ConfigurableNavigationHandler {
                     m.setSeverity(FacesMessage.Severity.WARN);
                     context.addMessage(null, m);
                 }
-                queryString = null;
                 viewIdToTest = viewIdToTest.substring(0, questionMark);
             }
             else {
-                queryString = viewIdToTest.substring(questionMark + 1);
+                String queryString = viewIdToTest.substring(questionMark + 1);
                 viewIdToTest = viewIdToTest.substring(0, questionMark);
 
-                Matcher m = REDIRECT_EQUALS_TRUE.matcher(queryString);
-                if (m.find()) {
-                    isRedirect = true;
-                    queryString = queryString.replace(m.group(2), EMPTY_STRING);
-                }
-                m = INCLUDE_VIEW_PARAMS_EQUALS_TRUE.matcher(queryString);
-                if (m.find()) {
-                    isIncludeViewParams = true;
-                    queryString = queryString.replace(m.group(2), EMPTY_STRING);
-                }
-            }
-
-            if (queryString != null && !queryString.isEmpty()) {
-                String[] queryElements = QUERY_STRING_SEPARATOR.split(queryString);
-                for (String queryElement : queryElements) {
-                    String[] elements = Util.split(queryElement, '=', 2);
-                    if (elements.length == 2) {
-                        String rightHandSide = elements[1];
-                        String sanitized = null != rightHandSide && 2 < rightHandSide.length() ? rightHandSide.trim() : EMPTY_STRING;
-                        if (sanitized.contains("#{") || sanitized.contains("${")) {
-                            if (LOGGER.isLoggable(Level.INFO)) {
-                                LOGGER.log(Level.INFO, "faces.navigation_invalid_query_string", rightHandSide);
-                            }
-                            rightHandSide = EMPTY_STRING;
-                        }
-
-                        if (parameters == null) {
-                            parameters = new LinkedHashMap<>(queryElements.length / 2, 1.0f);
-                        }
-
-                        parameters.computeIfAbsent(elements[0], k -> new ArrayList<>(2))
-                            .add(rightHandSide);
-                    }
+                parameters = getQueryParameters(queryString, Util.getResponseEncoding(context));
+                isRedirect = removeFlag(parameters, FACES_REDIRECT);
+                boolean includeViewParams = removeFlag(parameters, INCLUDE_VIEW_PARAMS);
+                boolean facesIncludeViewParams = removeFlag(parameters, FACES_INCLUDE_VIEW_PARAMS);
+                isIncludeViewParams = includeViewParams || facesIncludeViewParams;
+                if (parameters.isEmpty()) {
+                    parameters = null;
                 }
             }
         }

@@ -121,7 +121,7 @@ public class NavigationCaseBuilderImpl extends NavigationCaseBuilder {
 
         @Override
         public RedirectBuilder includeViewParams() {
-            navCase.isIncludeViewParams();
+            navCase.setIncludeViewParams(true);
             return this;
         }
 

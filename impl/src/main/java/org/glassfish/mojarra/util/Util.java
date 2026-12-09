@@ -49,7 +49,9 @@ import java.net.JarURLConnection;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLConnection;
+import java.net.URLDecoder;
 import java.nio.channels.ClosedChannelException;
+import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -1900,6 +1902,17 @@ public class Util {
         }
 
         return encoding;
+    }
+
+    /**
+     * @param string the URL-encoded string, such as a query string parameter name or value
+     * @param encoding the character encoding of the string
+     * @return the URL-decoded string
+     * @throws IllegalArgumentException when the string is not URL-encoded, such as a <code>%</code> without two hex digits, or when the encoding is not
+     * supported
+     */
+    public static String urlDecode(String string, String encoding) {
+        return URLDecoder.decode(string, Charset.forName(encoding));
     }
 
     public static boolean isConnectionAbort(IOException ioe) {

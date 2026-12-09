@@ -200,7 +200,7 @@ public class MockExternalContext extends ExternalContext {
 
     @Override
     public String getRequestCharacterEncoding() {
-        throw new UnsupportedOperationException();
+        return request.getCharacterEncoding();
     }
 
     @Override

@@ -21,14 +21,24 @@ import static jakarta.servlet.http.MappingMatch.EXTENSION;
 import static jakarta.servlet.http.MappingMatch.PATH;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.Map;
 
 import jakarta.faces.FactoryFinder;
+import jakarta.faces.application.Application;
 import jakarta.faces.application.ViewHandler;
+import jakarta.faces.context.ExternalContext;
+import jakarta.faces.context.FacesContext;
 
 import org.glassfish.mojarra.junit.JUnitFacesTestCaseBase;
 import org.glassfish.mojarra.mock.MockFacesMappingSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 public class MultiViewHandlerTest extends JUnitFacesTestCaseBase {
 
@@ -91,6 +101,30 @@ public class MultiViewHandlerTest extends JUnitFacesTestCaseBase {
         externalContext = MockFacesMappingSupport.externalContext(servletContext, request, response);
         facesContext.setExternalContext(externalContext);
         MockFacesMappingSupport.setFacesServletMappings(servletContext, servletMappings);
+    }
+
+    // --- getRedirectURL ---
+
+    /**
+     * The parameters hold plain values, such as the redirect parameters of a navigation rule, which the external context encodes into the redirect URL.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    public void getRedirectURLPassesParameterValuesAsTheyAre() {
+        FacesContext context = mock(FacesContext.class);
+        ExternalContext external = mock(ExternalContext.class);
+        Application application = mock(Application.class);
+        ViewHandler applicationViewHandler = mock(ViewHandler.class);
+        when(context.getExternalContext()).thenReturn(external);
+        when(context.getApplication()).thenReturn(application);
+        when(application.getViewHandler()).thenReturn(applicationViewHandler);
+        when(applicationViewHandler.getActionURL(context, "/page.xhtml")).thenReturn("/app/page.xhtml");
+        ArgumentCaptor<Map<String, List<String>>> parameters = ArgumentCaptor.forClass(Map.class);
+        when(external.encodeRedirectURL(eq("/app/page.xhtml"), parameters.capture())).thenReturn("/app/page.xhtml");
+
+        viewHandler.getRedirectURL(context, "/page.xhtml", Map.of("q", List.of("C++", "50%")), false);
+
+        assertEquals(Map.of("q", List.of("C++", "50%")), parameters.getValue());
     }
 
     // --- convertViewId ---
