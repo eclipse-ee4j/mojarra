@@ -252,9 +252,7 @@ public class NavigationHandlerImpl extends ConfigurableNavigationHandler {
                 // If at least one of newFlow and currentFlow is not null
                 if (caseStruct.newFlow != null || caseStruct.currentFlow != null) { // NOPMD
                     if (!flowsEqual(caseStruct.newFlow, caseStruct.currentFlow)) { // NOPMD
-                        if (parameters == null) { // NOPMD
-                            parameters = new HashMap<>();
-                        }
+                        parameters = parameters == null ? new LinkedHashMap<>() : new LinkedHashMap<>(parameters);
 
                         // If we are exiting all flows
                         if (caseStruct.newFlow == null) { // NOPMD
