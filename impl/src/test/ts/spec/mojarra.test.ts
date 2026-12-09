@@ -185,12 +185,8 @@ describe("mojarra.dpf", () => {
         form?.remove();
     });
 
-    test("removes parameters previously added via adp array", () => {
-        const p1 = Object.assign(document.createElement("input"), { type: "hidden", name: "p1", value: "v1" });
-        const p2 = Object.assign(document.createElement("input"), { type: "hidden", name: "p2", value: "v2" });
-        form.appendChild(p1);
-        form.appendChild(p2);
-        (form as unknown as Record<string, unknown>).adp = [p1, p2];
+    test("removes the parameters which apf added", () => {
+        (moj().apf as Function)(form, { p1: "v1", p2: "v2" });
 
         (moj().dpf as Function)(form);
 
@@ -198,35 +194,33 @@ describe("mojarra.dpf", () => {
         expect(form.querySelector("input[name='p2']")).toBeNull();
     });
 
-    test("does not remove elements not in adp array", () => {
+    test("does not remove elements which apf did not add", () => {
         const kept = Object.assign(document.createElement("input"), { type: "hidden", name: "kept", value: "yes" });
         form.appendChild(kept);
-        (form as unknown as Record<string, unknown>).adp = [];
+        (moj().apf as Function)(form, { added: "1" });
 
         (moj().dpf as Function)(form);
 
         expect(form.querySelector("input[name='kept']")).toBe(kept);
     });
 
-    test("handles null adp gracefully", () => {
-        (form as unknown as Record<string, unknown>).adp = null;
+    test("does nothing when apf added nothing to the form", () => {
         expect(() => (moj().dpf as Function)(form)).not.toThrow();
     });
 
-    test("throws when form has no adp property", () => {
-        // adp is undefined — impl checks `adp !== null`, undefined !== null is true,
-        // then tries to read adp.length which throws TypeError
-        expect(() => (moj().dpf as Function)(form)).toThrow();
+    test("removes the parameters only once", () => {
+        (moj().apf as Function)(form, { p: "v" });
+        (moj().dpf as Function)(form);
+
+        expect(() => (moj().dpf as Function)(form)).not.toThrow();
     });
 
-    test("removes all parameters from a large adp array", () => {
-        const params: HTMLInputElement[] = [];
+    test("removes all parameters of a large set", () => {
+        const pvp: Record<string, string> = {};
         for (let i = 0; i < 10; i++) {
-            const p = Object.assign(document.createElement("input"), { type: "hidden", name: `p${i}`, value: `v${i}` });
-            form.appendChild(p);
-            params.push(p);
+            pvp[`p${i}`] = `v${i}`;
         }
-        (form as unknown as Record<string, unknown>).adp = params;
+        (moj().apf as Function)(form, pvp);
 
         (moj().dpf as Function)(form);
 
@@ -236,13 +230,26 @@ describe("mojarra.dpf", () => {
     });
 
     test("preserves ViewState input after cleanup", () => {
-        const p = Object.assign(document.createElement("input"), { type: "hidden", name: "extra", value: "val" });
-        form.appendChild(p);
-        (form as unknown as Record<string, unknown>).adp = [p];
+        (moj().apf as Function)(form, { extra: "val" });
 
         (moj().dpf as Function)(form);
 
         expect(form.querySelector("input[name='jakarta.faces.ViewState']")).not.toBeNull();
+    });
+
+    /**
+     * A browser lets a form field named like a form property hide that property. jsdom does not, so the test hides it
+     * the same way the browser does.
+     */
+    test("removes the parameters also when a form field is named adp", () => {
+        const field = Object.assign(document.createElement("input"), { type: "text", name: "adp" });
+        form.appendChild(field);
+        Object.defineProperty(form, "adp", { get: () => field, configurable: true });
+        (moj().apf as Function)(form, { p: "v" });
+
+        (moj().dpf as Function)(form);
+
+        expect(form.querySelector("input[name='p']")).toBeNull();
     });
 });
 
@@ -271,30 +278,28 @@ describe("mojarra.apf", () => {
         expect(baz.value).toBe("qux");
     });
 
-    test("stores added elements in form.adp array", () => {
+    test("adds the inputs in the order of the parameters", () => {
         (moj().apf as Function)(form, { a: "1", b: "2" });
 
-        const adp = (form as unknown as Record<string, unknown>).adp as HTMLInputElement[];
-        expect(adp).toHaveLength(2);
-        expect(adp[0].name).toBe("a");
-        expect(adp[1].name).toBe("b");
+        const names = Array.from(form.querySelectorAll("input[type='hidden']")).map((input) => (input as HTMLInputElement).name);
+        expect(names).toEqual(["jakarta.faces.ViewState", "a", "b"]);
     });
 
-    test("replaces previous adp array", () => {
-        (form as unknown as Record<string, unknown>).adp = ["old"];
+    test("lets dpf remove only the parameters of the last call", () => {
+        (moj().apf as Function)(form, { first: "1" });
+        (moj().apf as Function)(form, { second: "2" });
 
-        (moj().apf as Function)(form, { x: "1" });
+        (moj().dpf as Function)(form);
 
-        const adp = (form as unknown as Record<string, unknown>).adp as HTMLInputElement[];
-        expect(adp).toHaveLength(1);
-        expect(adp[0].name).toBe("x");
+        expect(form.querySelector("input[name='first']")).not.toBeNull();
+        expect(form.querySelector("input[name='second']")).toBeNull();
     });
 
     test("handles empty parameter object", () => {
         (moj().apf as Function)(form, {});
 
-        const adp = (form as unknown as Record<string, unknown>).adp as HTMLInputElement[];
-        expect(adp).toHaveLength(0);
+        expect(form.querySelectorAll("input")).toHaveLength(1);
+        expect(() => (moj().dpf as Function)(form)).not.toThrow();
     });
 
     test("skips inherited properties (hasOwnProperty check)", () => {
@@ -404,6 +409,35 @@ describe("mojarra.cljs", () => {
         (moj().cljs as Function)(form, {}, "_blank");
 
         expect(form.target).toBe("_self");
+    });
+
+    /**
+     * A browser lets a form field named like a form property hide that property. jsdom does not, so the test hides it
+     * the same way the browser does.
+     */
+    test("sets and restores the form target also when a form field is named target", () => {
+        const field = Object.assign(document.createElement("input"), { type: "text", name: "target" });
+        form.appendChild(field);
+        Object.defineProperty(form, "target", { get: () => field, configurable: true });
+        let targetOnSubmit: string | null = null;
+        form.addEventListener("submit", (e) => {
+            e.preventDefault();
+            targetOnSubmit = form.getAttribute("target");
+        });
+
+        (moj().cljs as Function)(form, {}, "_blank");
+
+        expect(targetOnSubmit).toBe("_blank");
+        expect(form.hasAttribute("target")).toBe(false);
+    });
+
+    test("restores an empty form target", () => {
+        form.addEventListener("submit", (e) => e.preventDefault());
+        form.setAttribute("target", "");
+
+        (moj().cljs as Function)(form, {}, "_blank");
+
+        expect(form.getAttribute("target")).toBe("");
     });
 
     test("does not change form target when target is null/falsy", () => {

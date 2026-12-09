@@ -25,7 +25,7 @@ import type { MojarraNamespace } from "../mojarra";
 
 import { UDEF, EMPTY, SPACE, FORM, ALWAYS_EXECUTE_IDS, CLIENT_WINDOW_PARAM } from "./constants";
 import { isNotNull } from "./lang";
-import { getElemById, getFormInputElementByName, containsNamedChild } from "./dom";
+import { getElemById, getFormInputElementByName, getFormProperty, containsNamedChild } from "./dom";
 
 /** `window.mojarra` as seen from the api module — a (possibly-partial) mojarra namespace
  *  plus the project-stage cache the api module reads/writes. `Partial<>` because
@@ -84,7 +84,7 @@ const collectFormParams = (
     form: HTMLFormElement,
     addField: (name: string, value: string) => void,
 ): void => {
-    for (const el of Array.from(form.elements) as SerializableControl[]) {
+    for (const el of Array.from(getFormProperty(form, "elements")) as SerializableControl[]) {
         if (el.name === EMPTY) {
             continue;
         }
@@ -151,8 +151,9 @@ export const getPartialViewState = function getPartialViewState(form: HTMLFormEl
 
     const params = new URLSearchParams();
 
-    if (partialExecuteIds && !partialExecuteIds.includes(form.id)) {
-        params.append(form.id, form.id);
+    const formId = getFormProperty(form, "id");
+    if (partialExecuteIds && !partialExecuteIds.includes(formId)) {
+        params.append(formId, formId);
     }
 
     // ViewState/ClientWindow are always included; in a namespaced view their field names carry the
@@ -223,7 +224,7 @@ export const getClientWindow: typeof FacesSpec.getClientWindow = function getCli
     };
 
     const fetchWindowIdFromURL = (): string | null => {
-        return new URLSearchParams(location.search).get("windowId");
+        return new URLSearchParams(location.search).get("jfwid");
     };
 
     const finalNode: HTMLElement | null = (node && (typeof node === "string" || node instanceof String)) ?

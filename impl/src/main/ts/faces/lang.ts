@@ -27,3 +27,6 @@ export const isNotNull = (value: unknown): boolean => !isNull(value);
 export const contains = function(stringOrArray: string | unknown[], value: unknown): boolean {
     return (stringOrArray as string).indexOf(value as string) !== -1;
 };
+
+/** Escape the characters which have a special meaning in a regular expression. */
+export const escapeRegExp = (string: string): string => string.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

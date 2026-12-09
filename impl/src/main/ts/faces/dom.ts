@@ -78,6 +78,17 @@ export const getFormInputElementByName = function(form: HTMLFormElement, inputEl
     return inputElementName in form ? (form as any)[inputElementName] : getElementByName(form, inputElementName);
 };
 
+/** Get a property of the given form, also when a field of the form is named like the property. */
+export const getFormProperty = function<K extends keyof HTMLFormElement>(form: HTMLFormElement, name: K): HTMLFormElement[K] {
+    for (let prototype: object | null = HTMLFormElement.prototype; prototype; prototype = Object.getPrototypeOf(prototype)) {
+        const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
+        if (descriptor) {
+            return descriptor.get ? descriptor.get.call(form) : descriptor.value;
+        }
+    }
+    return form[name];
+};
+
 /** True if one of the elements contains a child whose `name` attribute equals `name`. */
 export const containsNamedChild = function(elements: Element[], name: string): boolean {
     return elements.some(elem => !!getElementByName(elem, name));

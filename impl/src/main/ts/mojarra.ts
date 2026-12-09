@@ -25,17 +25,16 @@
 import { BEHAVIOR_EVENT_PARAM } from "./faces/constants";
 
 /** Hidden input elements added by {@link apf}, tracked on the form for later removal. */
-type FormWithAddedParams = HTMLFormElement & { adp?: HTMLInputElement[] };
 
 export interface MojarraNamespace {
     /** Cached return value of faces.getProjectStage(). */
     projectStageCache?: string;
 
     /** Delete the hidden parameters previously added by {@link apf}. */
-    dpf(f: FormWithAddedParams): void;
+    dpf(f: HTMLFormElement): void;
 
-    /** Add hidden parameters to the form, tracked on `f.adp` for later removal. */
-    apf(f: FormWithAddedParams, pvp: Record<string, string>): void;
+    /** Add hidden parameters to the form, tracked for later removal by {@link dpf}. */
+    apf(f: HTMLFormElement, pvp: Record<string, string>): void;
 
     /** Submit the form (command link/button) with optional target, adding then removing hidden params. */
     cljs(f: HTMLFormElement, pvp: Record<string, string>, t?: string): void;
@@ -62,34 +61,36 @@ declare global {
 const mojarra: MojarraNamespace = window.mojarra ?? ({} as MojarraNamespace);
 window.mojarra = mojarra;
 
+const addedParameters = new WeakMap<HTMLFormElement, HTMLInputElement[]>();
+
 mojarra.dpf = function dpf(f) {
-    const adp = f.adp;
-    if (adp !== null) {
-        for (const param of adp!) {
+    const adp = addedParameters.get(f);
+    if (adp) {
+        for (const param of adp) {
             param.remove();
         }
+        addedParameters.delete(f);
     }
 };
 
 mojarra.apf = function apf(f, pvp) {
     const adp: HTMLInputElement[] = [];
-    f.adp = adp;
-    let i = 0;
+    addedParameters.set(f, adp);
     for (const k of Object.keys(pvp)) {
         const p = document.createElement("input");
         p.type = "hidden";
         p.name = k;
         p.value = pvp[k];
         f.appendChild(p);
-        adp[i++] = p;
+        adp.push(p);
     }
 };
 
 mojarra.cljs = function cljs(f, pvp, t) {
     mojarra.apf(f, pvp);
-    const ft = f.target;
+    const ft = f.getAttribute("target");
     if (t) {
-        f.target = t;
+        f.setAttribute("target", t);
     }
 
     const input = document.createElement("input");
@@ -98,7 +99,12 @@ mojarra.cljs = function cljs(f, pvp, t) {
     input.click();
     input.remove();
 
-    f.target = ft;
+    if (ft === null) {
+        f.removeAttribute("target");
+    }
+    else {
+        f.setAttribute("target", ft);
+    }
     mojarra.dpf(f);
 };
 

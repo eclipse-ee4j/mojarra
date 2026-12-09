@@ -22,10 +22,10 @@ import {
     PARTIAL_RENDER_PARAM, PARTIAL_RESET_VALUES_PARAM,
     PARTIAL_SUBMIT_ENABLED,
 } from "./constants";
-import { isNull, isNotNull, contains } from "./lang";
+import { isNull, isNotNull, contains, escapeRegExp } from "./lang";
 import {
     getHead, getNonce, executeScriptWithNonce,
-    getElemById, getElementByName, getFormInputElementByName, containsNamedChild,
+    getElemById, getElementByName, getFormInputElementByName, getFormProperty, containsNamedChild,
 } from "./dom";
 import { getPartialViewState } from "./api";
 
@@ -105,9 +105,11 @@ export const ajax = (function() {
             element instanceof HTMLFormElement;
 
         // return true if the passed form needs the view state hidden field
-        const isValidForm = (form: HTMLFormElement): boolean =>
-            !!form.id && form.method === "post"
-                && (context.namingContainerPrefix == null || form.id.startsWith(context.namingContainerPrefix));
+        const isValidForm = (form: HTMLFormElement): boolean => {
+            const id = getFormProperty(form, "id");
+            return !!id && (context.namingContainerPrefix == null || id.startsWith(context.namingContainerPrefix))
+                && getFormProperty(form, "method") === "post";
+        };
 
         // if the passed DOM element is a form and is valid,
         // then add to the forms to update,
@@ -877,7 +879,7 @@ export const ajax = (function() {
         // In a namespaced view the field name is <namingContainerPrefix>jakarta.faces.ViewState<sep><counter>,
         // which the exact-name lookup above misses when the prefix is not yet known. Fall back to the first
         // form input whose name contains the state field name so the prefix can be derived from it.
-        for (const element of Array.from(form.elements)) {
+        for (const element of Array.from(getFormProperty(form, "elements"))) {
             const name = (element as HTMLInputElement).name;
 
             if (name && name.indexOf(hiddenStateFieldName) >= 0) {
@@ -903,8 +905,8 @@ export const ajax = (function() {
         const id = updateElement.getAttribute("id");
         if (id == null) return;
         const sep = facesGlobal().separatorchar;
-        const viewStateRegex = new RegExp((context.namingContainerPrefix ?? "") + VIEW_STATE_PARAM + sep + ".+$");
-        const windowIdRegex = new RegExp((context.namingContainerPrefix ?? "") + CLIENT_WINDOW_PARAM + sep + ".+$");
+        const viewStateRegex = new RegExp(escapeRegExp((context.namingContainerPrefix ?? "") + VIEW_STATE_PARAM + sep) + ".+$");
+        const windowIdRegex = new RegExp(escapeRegExp((context.namingContainerPrefix ?? "") + CLIENT_WINDOW_PARAM + sep) + ".+$");
 
         if (id.match(viewStateRegex)) {
             updateHiddenStateFields(updateElement, context, VIEW_STATE_PARAM);
@@ -1130,15 +1132,15 @@ export const ajax = (function() {
             //boolean attribute handling code for all browsers
             if (name === "disabled") {
                 target.disabled = value === "disabled" || value === "true";
-                return;
+                continue;
             }
             else if (name === "checked") {
                 target.checked = value === "checked" || value === "on" || value === "true";
-                return;
+                continue;
             }
             else if (name === "readonly") {
                 target.readOnly = value === "readonly" || value === "true";
-                return;
+                continue;
             }
 
             if (name === "value") {
@@ -1315,7 +1317,7 @@ export const ajax = (function() {
             }
 
             const form = context.form;
-            const isMultiPart = (req.method === "POST" && form != null && form.enctype === "multipart/form-data");
+            const isMultiPart = (req.method === "POST" && form != null && getFormProperty(form, "enctype") === "multipart/form-data");
             const formData = isMultiPart && form ? new FormData(form) : undefined;
 
             const params = new URLSearchParams(req.queryString ?? undefined);
@@ -1950,7 +1952,8 @@ export const ajax = (function() {
             }
 
             context.form = form;
-            context.formId = form.id;
+            const formId = getFormProperty(form, "id");
+            context.formId = formId;
 
             // Set up additional arguments to be used in the request..
             // Make sure SOURCE_PARAM is set up.
@@ -1989,7 +1992,7 @@ export const ajax = (function() {
                     const isAll = contains(opts.execute, "@all");
                     if (!isAll) {
                         opts.execute = opts.execute.replace("@this", element.id);
-                        opts.execute = opts.execute.replace("@form", form.id);
+                        opts.execute = opts.execute.replace("@form", formId);
                         const temp = opts.execute.split(SPACE);
                         if (!temp.includes(element.name!)) {
                             opts.execute = element.name + SPACE + opts.execute;
@@ -2017,7 +2020,7 @@ export const ajax = (function() {
                     const isAll = contains(opts.render, "@all");
                     if (!isAll) {
                         opts.render = opts.render.replace("@this", element.id);
-                        opts.render = opts.render.replace("@form", form.id);
+                        opts.render = opts.render.replace("@form", formId);
                         if (namingContainerPrefix) {
                             opts.render = namespaceParametersIfNecessary(opts.render, element.name!, namingContainerPrefix);
                         }
@@ -2050,7 +2053,7 @@ export const ajax = (function() {
             let ids = opts.execute!.split(SPACE);
 
             // if @all -> execute only this form
-            if (ids.includes("@all")) ids = [form.id];
+            if (ids.includes("@all")) ids = [formId];
 
             if (ids) {
                 for (const id of ids) {
@@ -2103,7 +2106,7 @@ export const ajax = (function() {
             // Determine the posting url
             const encodedUrlField = getEncodedUrlElement(form) as HTMLInputElement | null;
             if (isNull(encodedUrlField) || !encodedUrlField) {
-                args["url"] = form.action;
+                args["url"] = getFormProperty(form, "action");
             }
             else {
                 args["url"] = encodedUrlField.value;
