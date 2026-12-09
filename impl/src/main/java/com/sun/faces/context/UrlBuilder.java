@@ -177,17 +177,14 @@ class UrlBuilder {
     }
 
     protected void appendQueryString() {
-        boolean hasQueryString = false;
+        char nextSeparatorChar = QUERY_STRING_SEPARATOR;
+
+        if (queryString != null) {
+            url.append(QUERY_STRING_SEPARATOR).append(queryString);
+            nextSeparatorChar = PARAMETER_PAIR_SEPARATOR;
+        }
 
         if (parameters != null) {
-            char nextSeparatorChar;
-            if (queryString == null) {
-                nextSeparatorChar = QUERY_STRING_SEPARATOR;
-            } else {
-                nextSeparatorChar = PARAMETER_PAIR_SEPARATOR;
-                url.append(QUERY_STRING_SEPARATOR).append(queryString);
-            }
-
             for (Map.Entry<String, List<String>> param : parameters.entrySet()) {
                 for (String value : param.getValue()) {
                     url.append(nextSeparatorChar);
@@ -197,12 +194,9 @@ class UrlBuilder {
                     nextSeparatorChar = PARAMETER_PAIR_SEPARATOR;
                 }
             }
-            hasQueryString = true;
-        } else if (queryString != null) {
-            url.append(QUERY_STRING_SEPARATOR).append(queryString);
-            hasQueryString = true;
         }
 
+        boolean hasQueryString = nextSeparatorChar == PARAMETER_PAIR_SEPARATOR;
         appendClientWindow(FacesContext.getCurrentInstance(), url, hasQueryString, encoding);
     }
 

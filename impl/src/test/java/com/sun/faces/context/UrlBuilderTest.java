@@ -392,6 +392,27 @@ class UrlBuilderTest {
     }
 
     @Test
+    void createUrl_everyParameterValueNull_clientWindowIdStartsQueryString() {
+        clientWindow("id", true);
+        assertEquals("/page.xhtml?jfwid=id", buildUrl("/page.xhtml", b -> b.addParameters(Map.of("p", singletonList(null)))));
+    }
+
+    @Test
+    void createUrl_everyParameterValueNull_clientWindowIdIsAppendedToQueryString() {
+        clientWindow("id", true);
+        assertEquals("/page.xhtml?a=b&jfwid=id", buildUrl("/page.xhtml?a=b", b -> b.addParameters(Map.of("p", singletonList(null)))));
+    }
+
+    @Test
+    void createUrl_nullParameterValueNextToOtherParameter_isSkipped() {
+        clientWindow("id", true);
+        Map<String, List<String>> parameters = new LinkedHashMap<>();
+        parameters.put("p", singletonList(null));
+        parameters.put("q", List.of("1"));
+        assertEquals("/page.xhtml?q=1&jfwid=id", buildUrl("/page.xhtml", b -> b.addParameters(parameters)));
+    }
+
+    @Test
     void encodeActionURL_clientWindowIdIsEncoded() {
         clientWindow(CLIENT_WINDOW_ID, true);
         HttpServletResponse response = mock(HttpServletResponse.class);
