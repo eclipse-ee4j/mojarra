@@ -28,6 +28,7 @@ import java.io.UnsupportedEncodingException;
 import java.io.Writer;
 import java.nio.CharBuffer;
 import java.nio.charset.Charset;
+import java.nio.charset.IllegalCharsetNameException;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.HashSet;
@@ -702,7 +703,19 @@ public class HtmlUtils {
     // ----------------------------------------------------------
     //
     static public boolean validateEncoding(String encoding) {
-        return Charset.isSupported(encoding);
+        try {
+            return Charset.isSupported(encoding);
+        } catch (IllegalCharsetNameException e) {
+            return false;
+        }
+    }
+
+    /**
+     * @param encoding the character encoding to check, may be {@code null}
+     * @return the given character encoding if it is supported, or else UTF-8
+     */
+    public static String getSupportedEncoding(String encoding) {
+        return encoding != null && validateEncoding(encoding) ? encoding : RIConstants.CHAR_ENCODING;
     }
 
     // ----------------------------------------------------------

@@ -49,8 +49,6 @@ import com.sun.faces.facelets.tag.TagAttributesImpl;
 import com.sun.faces.facelets.tag.faces.core.CoreLibrary;
 import com.sun.faces.util.Util;
 
-import jakarta.faces.context.ExternalContext;
-import jakarta.faces.context.FacesContext;
 import jakarta.faces.view.Location;
 import jakarta.faces.view.facelets.FaceletException;
 import jakarta.faces.view.facelets.FaceletHandler;
@@ -388,11 +386,10 @@ public final class SAXCompiler extends Compiler {
 
     protected FaceletHandler doCompile(CompilationManager mngr, CompilationHandler handler, URL src, String alias) throws IOException {
 
-        String encoding = getEncoding();
         CRC32 sourceFingerprint = new CRC32();
         try (InputStream is = new BufferedInputStream(new CheckedInputStream(src.openStream(), sourceFingerprint), 1024);) {
 
-            writeXmlDecl(is, encoding, mngr);
+            writeXmlDecl(is, RIConstants.CHAR_ENCODING, mngr);
             SAXParser parser = createSAXParser(handler);
             parser.parse(is, handler);
         } catch (SAXException e) {
@@ -402,25 +399,12 @@ public final class SAXCompiler extends Compiler {
         } catch (FaceletException e) {
             throw e;
         }
-        FaceletHandler result = new EncodingHandler(mngr.createFaceletHandler(), encoding, mngr.getCompilationMessageHolder(), mngr.isUnreproducibleBuild(),
+        FaceletHandler result = new EncodingHandler(mngr.createFaceletHandler(), mngr.getCompilationMessageHolder(), mngr.isUnreproducibleBuild(),
                 (int) sourceFingerprint.getValue());
         mngr.setCompilationMessageHolder(null);
 
         return result;
 
-    }
-
-    private String getEncoding() {
-        String result;
-        String encodingFromRequest = null;
-        FacesContext context = FacesContext.getCurrentInstance();
-        if (null != context) {
-            ExternalContext extContext = context.getExternalContext();
-            encodingFromRequest = extContext.getRequestCharacterEncoding();
-        }
-        result = null != encodingFromRequest ? encodingFromRequest : RIConstants.CHAR_ENCODING;
-
-        return result;
     }
 
     protected static void writeXmlDecl(InputStream is, String encoding, CompilationManager mngr) throws IOException {

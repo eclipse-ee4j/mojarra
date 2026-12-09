@@ -21,6 +21,7 @@ import java.util.Map;
 
 import com.sun.faces.RIConstants;
 import com.sun.faces.facelets.tag.BuildTimeDecisions;
+import com.sun.faces.util.HtmlUtils;
 
 import jakarta.faces.component.UIComponent;
 import jakarta.faces.context.FacesContext;
@@ -30,15 +31,12 @@ import jakarta.faces.view.facelets.FaceletHandler;
 public class EncodingHandler implements FaceletHandler {
 
     private final FaceletHandler next;
-    private final String encoding;
     private final CompilationMessageHolder messageHolder;
     private final boolean unreproducibleBuild;
     private final int sourceFingerprint;
 
-    public EncodingHandler(FaceletHandler next, String encoding, CompilationMessageHolder messageHolder, boolean unreproducibleBuild,
-            int sourceFingerprint) {
+    public EncodingHandler(FaceletHandler next, CompilationMessageHolder messageHolder, boolean unreproducibleBuild, int sourceFingerprint) {
         this.next = next;
-        this.encoding = encoding;
         this.messageHolder = messageHolder;
         this.unreproducibleBuild = unreproducibleBuild;
         this.sourceFingerprint = sourceFingerprint;
@@ -67,8 +65,19 @@ public class EncodingHandler implements FaceletHandler {
         ctxAttributes.remove("facelets.compilationMessages");
         messageHolder.processCompilationMessages(ctx.getFacesContext());
         if (!ctxAttributes.containsKey(RIConstants.FACELETS_ENCODING_KEY)) {
-            ctx.getFacesContext().getAttributes().put(RIConstants.FACELETS_ENCODING_KEY, encoding);
+            ctxAttributes.put(RIConstants.FACELETS_ENCODING_KEY, getEncoding(context));
         }
+    }
+
+    /**
+     * The compiled facelet is shared by all requests, so the encoding is taken from the request which applies it, never
+     * kept in the facelet.
+     *
+     * @param context the current faces context
+     * @return the request character encoding if it is supported, or else UTF-8
+     */
+    private static String getEncoding(FacesContext context) {
+        return HtmlUtils.getSupportedEncoding(context.getExternalContext().getRequestCharacterEncoding());
     }
 
     public static CompilationMessageHolder getCompilationMessageHolder(FaceletContext ctx) {

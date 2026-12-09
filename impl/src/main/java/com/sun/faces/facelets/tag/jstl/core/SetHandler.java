@@ -22,12 +22,16 @@ import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.function.Supplier;
 
 import com.sun.faces.facelets.compiler.AbstractUIHandler;
 import com.sun.faces.facelets.el.ELText;
 import com.sun.faces.facelets.tag.TagHandlerImpl;
+import com.sun.faces.util.Util;
 
 import jakarta.el.ELContext;
+import jakarta.el.ELResolver;
+import jakarta.el.PropertyNotFoundException;
 import jakarta.el.ValueExpression;
 import jakarta.faces.component.UIComponent;
 import jakarta.faces.context.FacesContext;
@@ -96,8 +100,6 @@ public class SetHandler extends TagHandlerImpl {
         // with an authority on the matter, probabyl Kin-Man Chung
 
         ValueExpression veObj;
-        ValueExpression lhs;
-        String expr;
 
         if (value != null) {
             veObj = value.getValueExpression(ctx, Object.class);
@@ -132,17 +134,22 @@ public class SetHandler extends TagHandlerImpl {
                 }
                 if (scopeStr.equals("request") || scopeStr.equals("session") || scopeStr.equals("application") || scopeStr.equals("view")) {
                     scopeStr = scopeStr + "Scope";
+                } else if (!isScopeName(scopeStr)) {
+                    throw new TagException(tag, "scope attribute must be the name of a scope");
                 }
-                // otherwise, assume it's a valid scope. With custom scopes,
-                // it may be.
-                // Conjure up an expression
-                expr = "#{" + scopeStr + "." + varStr + "}";
-                lhs = ctx.getExpressionFactory().createValueExpression(ctx, expr, Object.class);
+                ValueExpression scopeExpression = ctx.getExpressionFactory().createValueExpression(ctx, "#{" + scopeStr + "}", Object.class);
+                Object scopeObject = scopeExpression.getValue(ctx);
+                if (scopeObject == null) {
+                    throw new PropertyNotFoundException("Target Unreachable, [" + scopeStr + "] returned null");
+                }
                 Object scopedValue = veObj.getValue(ctx);
-                lhs.setValue(ctx, scopedValue);
+                ELContext elContext = ctx.getFacesContext().getELContext();
+                ELResolver resolver = elContext.getELResolver();
+                Object storedValue = convertToPropertyType(ctx, resolver, scopeObject, varStr, scopedValue);
+                resolver.setValue(ctx, scopeObject, varStr, storedValue);
                 recordBuildTimeDecision(ctx, var);
                 recordBuildTimeDecision(ctx, scope);
-                recordWrite(ctx, veObj, lhs, scopedValue);
+                recordWrite(ctx, veObj, scopedValue, () -> getValue(elContext, resolver, scopeExpression, varStr), storedValue);
             } else {
                 // The variable is mapped to the expression itself, so what this build produced does not depend on its
                 // value at all; only on the name under which the rest of the build captured it.
@@ -187,10 +194,30 @@ public class SetHandler extends TagHandlerImpl {
      * wrote it to. The second is what a write the application performed after this build breaks, which re-applying
      * would put back.
      */
-    private static void recordWrite(FaceletContext ctx, ValueExpression valueExpression, ValueExpression location, Object value) {
-        ELContext elContext = ctx.getFacesContext().getELContext();
+    private static void recordWrite(FaceletContext ctx, ValueExpression valueExpression, Object value, Supplier<?> location, Object storedValue) {
         recordBuildTimeDecision(ctx, valueExpression, value);
-        recordBuildTimeDecision(ctx, () -> location.getValue(elContext), value);
+        recordBuildTimeDecision(ctx, location, storedValue);
+    }
+
+    private static Object convertToPropertyType(ELContext context, ELResolver resolver, Object base, String property, Object value) {
+        context.setPropertyResolved(false);
+        Class<?> type = resolver.getType(context, base, property);
+        return context.isPropertyResolved() && type != null ? context.convertToType(value, type) : value;
+    }
+
+    private static Object getValue(ELContext context, ELResolver resolver, ValueExpression baseExpression, String property) {
+        Object base = baseExpression.getValue(context);
+        return base == null ? null : resolver.getValue(context, base, property);
+    }
+
+    private static boolean isScopeName(String name) {
+        for (String identifier : Util.split(name, '.', -1)) {
+            if (!Util.isIdentifier(identifier)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // Swallow children - if they're text, we've already handled them.

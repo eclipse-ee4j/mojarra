@@ -396,7 +396,11 @@ public class ResourceImpl extends Resource implements Externalizable {
             // has a FastHttpDateFormat format/parse implementation
             // which is more than likely more performant than SimpleDateFormat
             // (otherwise, why would it be there?).
-            return ((HttpServletRequest) request).getDateHeader(IF_MODIFIED_SINCE);
+            try {
+                return ((HttpServletRequest) request).getDateHeader(IF_MODIFIED_SINCE);
+            } catch (IllegalArgumentException e) {
+                return -1;
+            }
         } else {
             SimpleDateFormat format = new SimpleDateFormat(RFC1123_DATE_PATTERN, Locale.US);
             try {
