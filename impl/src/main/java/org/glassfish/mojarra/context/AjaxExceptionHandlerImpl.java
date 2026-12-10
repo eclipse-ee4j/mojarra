@@ -152,12 +152,19 @@ public class AjaxExceptionHandlerImpl extends ExceptionHandlerWrapper {
     // --------------------------------------------------------- Private Methods
 
     private void handlePartialResponseError(FacesContext context, Throwable t) {
+        if (LOGGER.isLoggable(Level.SEVERE)) {
+            LOGGER.log(Level.SEVERE, t.toString(), t);
+        }
         if (context.getResponseComplete()) {
             return; // don't write anything if the response is complete
         }
+        ExternalContext extContext = context.getExternalContext();
+        if (extContext.isResponseCommitted()) {
+            context.responseComplete();
+            return;
+        }
         try {
 
-            ExternalContext extContext = context.getExternalContext();
             extContext.responseReset();
             extContext.setResponseContentType(RIConstants.TEXT_XML_CONTENT_TYPE);
             extContext.addResponseHeader("Cache-Control", "no-cache");
@@ -180,10 +187,6 @@ public class AjaxExceptionHandlerImpl extends ExceptionHandlerWrapper {
             writer.write(msg != null ? msg : "");
             writer.endError();
             writer.endDocument();
-
-            if (LOGGER.isLoggable(Level.SEVERE)) {
-                LOGGER.log(Level.SEVERE, t.toString(), t);
-            }
 
             context.responseComplete();
         }
