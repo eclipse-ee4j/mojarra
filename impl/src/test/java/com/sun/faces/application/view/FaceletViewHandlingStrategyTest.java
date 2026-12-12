@@ -223,11 +223,6 @@ class FaceletViewHandlingStrategyTest {
         assertTrue(handles("com.sun.faces.xhtml", new String[] { ".xhtml" }, new String[] { "/faces/" }));
     }
 
-    @Test
-    void handlesAFlowDefinitionRegardlessOfConfiguration() throws Exception {
-        assertTrue(handles("/foo-flow.xml", new String[] { ".xhtml" }, null));
-    }
-
     // --- retargetable method attributes ---
 
     private static boolean hasRetargetableMethodAttribute(PropertyDescriptor attribute) throws Exception {

@@ -49,8 +49,8 @@ public class ResourceInfo {
 
     public ResourceInfo(ResourceInfo other, boolean copyLocalePrefix) {
         helper = other.helper;
-        library = new LibraryInfo(other.library, copyLocalePrefix);
-        libraryName = library.getName();
+        library = other.library != null ? new LibraryInfo(other.library, copyLocalePrefix) : null;
+        libraryName = library != null ? library.getName() : null;
         if (copyLocalePrefix) {
             localePrefix = other.localePrefix;
         }

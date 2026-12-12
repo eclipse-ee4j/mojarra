@@ -17,20 +17,32 @@
 package jakarta.faces.component;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import jakarta.el.ELContext;
+import jakarta.el.ELException;
 import jakarta.el.ValueExpression;
 import jakarta.faces.application.FacesMessage;
 import jakarta.faces.context.FacesContext;
+import jakarta.faces.convert.Converter;
+import jakarta.faces.convert.ConverterException;
+import jakarta.faces.event.ExceptionQueuedEvent;
 import jakarta.faces.event.PhaseId;
+import jakarta.faces.event.SystemEvent;
+import jakarta.faces.event.SystemEventListener;
 import jakarta.faces.event.ValueChangeEvent;
 import jakarta.faces.event.ValueChangeListener;
 import jakarta.faces.validator.Validator;
@@ -262,6 +274,74 @@ public class UIInputTestCase extends UIOutputTestCase {
         assertEquals(2, listeners.length);
         ValueChangeListenerTestImpl[] taListeners = (ValueChangeListenerTestImpl[]) command.getFacesListeners(ValueChangeListenerTestImpl.class);
         assertTrue(taListeners != null);
+    }
+
+    /**
+     * Per the javadoc of {@link UIInput#updateModel(FacesContext)}, a failing model update queues the message with id
+     * {@link UIInput#UPDATE_MESSAGE_ID}, also when the failure is an {@link ELException}, so the page shows no exception
+     * message.
+     */
+    @Test
+    public void testUpdateModelQueuesUpdateMessageForELException() {
+        UIInput input = new UIInput();
+        input.setRendererType(null);
+        input.getAttributes().put("label", "Amount");
+        ValueExpression valueExpression = mock(ValueExpression.class);
+        doThrow(new ELException("outer", new ELException("Error writing [secret] on type [SomeBean]", new IllegalArgumentException("/opt/secret"))))
+            .when(valueExpression).setValue(any(), any());
+        input.setValueExpression("value", valueExpression);
+        input.setValue("1");
+        List<FacesMessage> queued = new ArrayList<>();
+        SystemEventListener listener = new SystemEventListener() {
+            @Override
+            public void processEvent(SystemEvent event) {
+                Throwable exception = ((ExceptionQueuedEvent) event).getContext().getException();
+                queued.add(((UpdateModelException) exception).getFacesMessage());
+            }
+
+            @Override
+            public boolean isListenerForSource(Object source) {
+                return true;
+            }
+        };
+        facesContext.getApplication().subscribeToEvent(ExceptionQueuedEvent.class, listener);
+
+        try {
+            input.updateModel(facesContext);
+        } finally {
+            facesContext.getApplication().unsubscribeFromEvent(ExceptionQueuedEvent.class, listener);
+        }
+
+        assertFalse(input.isValid());
+        assertEquals(1, queued.size());
+        assertEquals("Amount: An error occurred when processing your submitted information.", queued.get(0).getSummary().trim());
+        assertFalse(queued.get(0).getDetail().contains("secret"));
+    }
+
+    @Test
+    public void testConversionMessageWithoutConverterMessageShowsLabel() {
+        UIViewRoot root = facesContext.getApplication().getViewHandler().createView(facesContext, null);
+        UIInput input = new UIInput();
+        input.setRendererType(null);
+        root.getChildren().add(input);
+        input.getAttributes().put("label", "Amount");
+        input.setConverter(new Converter<Object>() {
+            @Override
+            public Object getAsObject(FacesContext context, UIComponent component, String value) {
+                throw new ConverterException(new IllegalArgumentException(value));
+            }
+
+            @Override
+            public String getAsString(FacesContext context, UIComponent component, Object value) {
+                return String.valueOf(value);
+            }
+        });
+        input.setSubmittedValue("x");
+
+        input.validate(facesContext);
+
+        checkMessages(1);
+        assertEquals("Amount: Conversion error occurred.", facesContext.getMessages().next().getSummary());
     }
 
     // --------------------------------------------------------- Support Methods

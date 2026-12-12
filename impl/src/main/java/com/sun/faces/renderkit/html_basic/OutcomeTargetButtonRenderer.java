@@ -128,24 +128,23 @@ public class OutcomeTargetButtonRenderer extends OutcomeTargetRenderer {
 
     protected String getOnclick(UIComponent component, String targetURI) {
 
-        String onclick = (String) RenderKitUtils.getAttributeIfSet(component, "onclick");
+        StringBuilder onclick = new StringBuilder();
+        String userOnclick = (String) RenderKitUtils.getAttributeIfSet(component, "onclick");
 
-        if (onclick != null) {
-            onclick = onclick.trim();
-            if (!onclick.isEmpty() && !onclick.endsWith(";")) {
-                onclick += "; ";
+        if (userOnclick != null) {
+            onclick.append(userOnclick.trim());
+            if (onclick.length() > 0 && onclick.charAt(onclick.length() - 1) != ';') {
+                onclick.append("; ");
             }
-        } else {
-            onclick = "";
         }
 
         if (targetURI != null) {
-            onclick += "window.location.href='" + targetURI + "'; ";
+            onclick.append("window.location.href=");
+            RenderKitUtils.appendQuotedValue(onclick, targetURI);
+            onclick.append("; ");
         }
 
-        onclick += "return false;";
-
-        return onclick;
+        return onclick.append("return false;").toString();
 
     }
 

@@ -71,6 +71,7 @@ import com.sun.faces.application.ApplicationAssociate;
 import com.sun.faces.application.WebappLifecycleListener;
 import com.sun.faces.el.ELContextImpl;
 import com.sun.faces.push.WebsocketEndpoint;
+import com.sun.faces.renderkit.ByteArrayGuard;
 import com.sun.faces.util.FacesLogger;
 import com.sun.faces.util.MojarraThreadFactory;
 import com.sun.faces.util.MojarraVersion;
@@ -395,6 +396,7 @@ public class ConfigureListener implements ServletRequestListener, HttpSessionLis
             FactoryFinder.releaseFactories();
             ReflectionUtils.clearCache(Thread.currentThread().getContextClassLoader());
             WebConfiguration.clear(context);
+            ByteArrayGuard.clear(context);
             InitFacesContext.cleanupInitMaps(context);
         }
 

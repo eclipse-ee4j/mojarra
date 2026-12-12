@@ -36,6 +36,7 @@ import static java.util.logging.Level.SEVERE;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLEncoder;
+import java.security.MessageDigest;
 import java.util.EnumSet;
 import java.util.ListIterator;
 import java.util.Map;
@@ -66,6 +67,7 @@ import jakarta.faces.render.ResponseStateManager;
 import jakarta.faces.view.ViewDeclarationLanguage;
 import jakarta.faces.view.ViewMetadata;
 
+import com.sun.faces.application.view.ViewHandlingStrategyNotFoundException;
 import com.sun.faces.application.view.ViewScopeManager;
 import com.sun.faces.util.FacesLogger;
 import com.sun.faces.util.MessageUtils;
@@ -83,6 +85,9 @@ public class RestoreViewPhase extends Phase {
     private static final String WEBAPP_ERROR_EXCEPTION_MARKER = "jakarta.servlet.error.exception"; // RequestDispatcher.ERROR_EXCEPTION
 
     private static final Logger LOGGER = FacesLogger.LIFECYCLE.getLogger();
+
+    private static final int DEFAULT_HTTP_PORT = 80;
+    private static final int DEFAULT_HTTPS_PORT = 443;
 
     private static final Set<VisitHint> SKIP_ITERATION_HINT = EnumSet.of(SKIP_ITERATION);
 
@@ -184,7 +189,7 @@ public class RestoreViewPhase extends Phase {
                 String logicalViewId = viewHandler.deriveLogicalViewId(facesContext, viewId);
                 ViewDeclarationLanguage vdl = viewHandler.getViewDeclarationLanguage(facesContext, logicalViewId);
 
-                maybeTakeProtectedViewAction(facesContext, viewHandler, vdl, logicalViewId);
+                maybeTakeProtectedViewAction(facesContext, viewHandler, logicalViewId);
 
                 ViewMetadata metadata = null;
                 if (vdl != null) {
@@ -212,6 +217,8 @@ public class RestoreViewPhase extends Phase {
                 }
                 facesContext.setViewRoot(viewRoot);
             }
+        } catch (ViewHandlingStrategyNotFoundException e) {
+            Util.sendNotFound(facesContext);
         } catch (Throwable fe) {
             if (fe instanceof FacesException) {
                 thrownException = (FacesException) fe;
@@ -220,12 +227,14 @@ public class RestoreViewPhase extends Phase {
             }
         } finally {
             if (thrownException == null) {
-                FlowHandler flowHandler = facesContext.getApplication().getFlowHandler();
-                if (flowHandler != null) {
-                    flowHandler.clientWindowTransition(facesContext);
-                }
+                if (facesContext.getViewRoot() != null) {
+                    FlowHandler flowHandler = facesContext.getApplication().getFlowHandler();
+                    if (flowHandler != null) {
+                        flowHandler.clientWindowTransition(facesContext);
+                    }
 
-                deliverPostRestoreStateEvent(facesContext);
+                    deliverPostRestoreStateEvent(facesContext);
+                }
             } else {
                 throw thrownException;
             }
@@ -234,7 +243,7 @@ public class RestoreViewPhase extends Phase {
         LOGGER.fine("Exiting RestoreViewPhase");
     }
 
-    private void maybeTakeProtectedViewAction(FacesContext context, ViewHandler viewHandler, ViewDeclarationLanguage vdl, String viewId) {
+    void maybeTakeProtectedViewAction(FacesContext context, ViewHandler viewHandler, String viewId) {
         // http://java.net/jira/browse/JAVASERVERFACES-2204
         // PENDING: this code is optimized to be fast to write.
         // It must be optimized to be fast to run.
@@ -258,9 +267,8 @@ public class RestoreViewPhase extends Phase {
             }
 
             String correctSecretKeyValue = rsm.getCryptographicallyStrongTokenFromSession(context);
-            if (incomingSecretKeyValue == null || !correctSecretKeyValue.equals(incomingSecretKeyValue)) {
-                LOGGER.log(SEVERE, "correctSecretKeyValue = {0} incomingSecretKeyValue = {1}",
-                        new Object[] { correctSecretKeyValue, incomingSecretKeyValue });
+            if (!tokensMatch(correctSecretKeyValue, incomingSecretKeyValue)) {
+                LOGGER.log(SEVERE, "Protected view {0} was requested without a valid token", viewId);
                 throw new ProtectedViewException();
             }
 
@@ -271,7 +279,7 @@ public class RestoreViewPhase extends Phase {
                 if (!refererIsInProtectedSet) {
                     boolean refererOriginatesInThisWebapp = false;
                     try {
-                        refererOriginatesInThisWebapp = originatesInWebapp(context, referer, vdl);
+                        refererOriginatesInThisWebapp = refererOriginatesInWebapp(extContext, referer);
                     } catch (URISyntaxException ue) {
                         throw new ProtectedViewException(ue);
                     }
@@ -291,7 +299,7 @@ public class RestoreViewPhase extends Phase {
                 if (!originIsInProtectedSet) {
                     boolean originOriginatesInThisWebapp = false;
                     try {
-                        originOriginatesInThisWebapp = originatesInWebapp(context, origin, vdl);
+                        originOriginatesInThisWebapp = originOriginatesInWebapp(extContext, origin);
                     } catch (URISyntaxException ue) {
                         throw new ProtectedViewException(ue);
                     }
@@ -318,61 +326,71 @@ public class RestoreViewPhase extends Phase {
         return isProtected;
     }
 
-    private boolean originatesInWebapp(FacesContext context, String view, ViewDeclarationLanguage vdl) throws URISyntaxException {
-        boolean doesOriginate = false;
-        ExternalContext extContext = context.getExternalContext();
-        String sep = "/";
-        URI uri = null;
-        String path = null;
+    /**
+     * Returns whether the token of the session and the token of the request are both present and equal, compared in constant time.
+     */
+    private static boolean tokensMatch(String sessionToken, String requestToken) {
+        return sessionToken != null && requestToken != null && MessageDigest.isEqual(sessionToken.getBytes(UTF_8), requestToken.getBytes(UTF_8));
+    }
 
-        boolean isAbsoluteURI = view.matches("^[a-z]+://.*");
-        if (!isAbsoluteURI) {
-            URI absoluteURI = null;
-            URI relativeURI = null;
-            String base = extContext.getRequestScheme() + ":" + sep + sep + extContext.getRequestServerName() + ":" + extContext.getRequestServerPort();
-            absoluteURI = new URI(base);
-            relativeURI = new URI(view);
-            uri = absoluteURI.resolve(relativeURI);
-        }
-        boolean hostsMatch = false, portsMatch = false, contextPathsMatch = false;
+    /**
+     * Returns whether the given <code>Referer</code> header value points into the current web application: at the host and port of the request, and at a
+     * path within its context path.
+     */
+    static boolean refererOriginatesInWebapp(ExternalContext extContext, String referer) throws URISyntaxException {
+        URI uri = new URI(referer);
 
-        if (uri == null) {
-            uri = new URI(view);
+        if (!uri.isAbsolute()) {
+            uri = new URI(extContext.getRequestScheme() + "://" + uriHost(extContext.getRequestServerName()) + ":" + extContext.getRequestServerPort()).resolve(uri);
         }
+
+        // Normalization works on the raw path, so a parent segment can still appear once percent-encoded dots are decoded.
+        String path = uri.normalize().getPath();
+        String contextPath = extContext.getApplicationContextPath();
+        return hostAndPortMatch(extContext, uri) && path != null && !path.contains("/../") && !path.endsWith("/..")
+            && (path.equals(contextPath) || path.startsWith(contextPath + "/"));
+    }
+
+    /**
+     * Returns whether the given <code>Origin</code> header value is the host and port of the request. The path of the value, if any, is ignored, and an opaque
+     * origin such as <code>null</code> is never the current web application.
+     */
+    static boolean originOriginatesInWebapp(ExternalContext extContext, String origin) throws URISyntaxException {
+        URI uri = new URI(origin);
+        return uri.isAbsolute() && hostAndPortMatch(extContext, uri);
+    }
+
+    /**
+     * Returns whether the given URI is at the host and port of the request. Host names are compared ignoring case. A URI without a port matches a request on
+     * either default port, as a proxy which terminates TLS presents the request on another default port than the one the client used. A host which is not a
+     * valid server name, such as one with an underscore, leaves the URI without a host, and is then compared as its raw authority. A URI with user info
+     * never matches. An IPv6 address matches with or without its brackets.
+     */
+    private static boolean hostAndPortMatch(ExternalContext extContext, URI uri) {
+        if (uri.getRawUserInfo() != null) {
+            return false;
+        }
+
+        String serverName = extContext.getRequestServerName();
+        int port = extContext.getRequestServerPort();
+        boolean onDefaultPort = isOneOf(port, DEFAULT_HTTP_PORT, DEFAULT_HTTPS_PORT);
 
         if (uri.getHost() == null) {
-            hostsMatch = false;
-        } else {
-            hostsMatch = uri.getHost().equals(extContext.getRequestServerName());
+            String authority = uri.getRawAuthority();
+            return authority != null && (authority.equalsIgnoreCase(serverName + ":" + port) || onDefaultPort && authority.equalsIgnoreCase(serverName));
         }
 
-        if (uri.getPort() == -1) {
-            // When running on default http/https ports the uri will not contain the port number
-            // to verify run test-javaee7-protectedView.war on port 80
-            portsMatch = isOneOf(extContext.getRequestServerPort(), 80, 443);
-        } else {
-            portsMatch = uri.getPort() == extContext.getRequestServerPort();
-        }
+        boolean portsMatch = uri.getPort() == -1 ? onDefaultPort : uri.getPort() == port;
+        return bareHost(serverName).equalsIgnoreCase(bareHost(uri.getHost())) && portsMatch;
+    }
 
-        path = uri.getPath();
-        contextPathsMatch = path.contains(extContext.getApplicationContextPath());
+    private static String bareHost(String host) {
+        return host.length() > 1 && host.startsWith("[") && host.endsWith("]") ? host.substring(1, host.length() - 1) : host;
+    }
 
-        doesOriginate = hostsMatch && portsMatch && contextPathsMatch;
-
-        if (!doesOriginate) {
-            // Last chance view originates in this web app.
-            int idx = path.lastIndexOf(sep);
-            if (-1 != idx) {
-                path = path.substring(idx);
-            }
-            if (path == null || !vdl.viewExists(context, path)) {
-                doesOriginate = false;
-            } else {
-                doesOriginate = true;
-            }
-        }
-
-        return doesOriginate;
+    private static String uriHost(String serverName) {
+        String host = bareHost(serverName);
+        return host.indexOf(':') >= 0 ? "[" + host + "]" : host;
     }
 
     private void deliverPostRestoreStateEvent(FacesContext facesContext) throws FacesException {

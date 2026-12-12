@@ -21,6 +21,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 
+import com.sun.faces.renderkit.RenderKitUtils;
+
 import jakarta.faces.component.UIOutput;
 import jakarta.faces.component.UIViewRoot;
 import jakarta.faces.component.UIWebsocket;
@@ -47,8 +49,8 @@ public class WebsocketFacesListener implements SystemEventListener {
 
     // Constants ------------------------------------------------------------------------------------------------------
 
-    private static final String SCRIPT_OPEN = "faces.push.open('%s');";
-    private static final String SCRIPT_CLOSE = "faces.push.close('%s');";
+    private static final String FUNCTION_OPEN = "faces.push.open";
+    private static final String FUNCTION_CLOSE = "faces.push.close";
 
     // Initialization -------------------------------------------------------------------------------------------------
 
@@ -101,7 +103,9 @@ public class WebsocketFacesListener implements SystemEventListener {
             boolean previouslyConnected = initializedWebsocket.setValue(connected);
 
             if (previouslyConnected != connected) {
-                String script = String.format(connected ? SCRIPT_OPEN : SCRIPT_CLOSE, clientId);
+                StringBuilder builder = new StringBuilder(connected ? FUNCTION_OPEN : FUNCTION_CLOSE).append("(");
+                RenderKitUtils.appendQuotedValue(builder, clientId);
+                String script = builder.append(");").toString();
                 PartialViewContext pvc = context.getPartialViewContext();
 
                 if (pvc.isAjaxRequest() && !pvc.isRenderAll()) {

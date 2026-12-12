@@ -79,7 +79,7 @@ class DefaultFaceletFingerprintTest {
 
     private static EncodingHandler root() {
         return new EncodingHandler((ctx, parent) -> {
-        }, "UTF-8", null, false, 1);
+        }, null, false, 1);
     }
 
     private DefaultFacelet facelet(IdMapper ownIdMapper, boolean fabricated) throws Exception {

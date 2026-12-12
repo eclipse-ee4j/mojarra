@@ -101,6 +101,13 @@ export function getXHRInstances(): MockXHRInstance[] {
     return xhrInstances;
 }
 
+/**
+ * Appends the hidden field which h:form renders in every form: named after the client id of the form, with that id as value.
+ */
+export function appendFormMarker(form: HTMLFormElement): void {
+    form.appendChild(Object.assign(document.createElement("input"), { type: "hidden", name: form.id, value: form.id }));
+}
+
 export function createAjaxForm(formId = "testForm", buttonId = "testButton"): { form: HTMLFormElement; button: HTMLButtonElement } {
     const form = document.createElement("form");
     form.id = formId;
@@ -113,6 +120,7 @@ export function createAjaxForm(formId = "testForm", buttonId = "testButton"): { 
         value: "testViewState123",
     });
     form.appendChild(viewState);
+    appendFormMarker(form);
 
     const button = document.createElement("button");
     button.type = "button";

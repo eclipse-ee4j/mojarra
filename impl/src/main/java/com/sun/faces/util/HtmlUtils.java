@@ -31,6 +31,7 @@ import java.lang.invoke.VarHandle;
 import java.nio.ByteOrder;
 import java.nio.CharBuffer;
 import java.nio.charset.Charset;
+import java.nio.charset.IllegalCharsetNameException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -549,7 +550,7 @@ public final class HtmlUtils {
      * <p>Range-emit strategy: walk the input character by character, tracking the start of the
      * current safe run, and bulk-write safe runs to the underlying Writer instead of dispatching
      * a single {@code out.write(ch)} per character. The safe-run check is one bounds-check plus
-     * two exclusions ({@code ch > 32 && ch < 127 && ch != '"' && ch != '?'}). Inputs consisting
+     * four exclusions ({@code "}, {@code ?}, {@code <} and {@code >}). Inputs consisting
      * entirely of unreserved ASCII (the common case) collapse to a single underlying write.
      *
      * <p>For chars outside the safe run:
@@ -558,7 +559,7 @@ public final class HtmlUtils {
      *       {@link #encodeURIString(Writer, char[], String, int, int)} using {@code queryEncoding}
      *       and returns.</li>
      *   <li>{@code "} -- escaped to {@code %22} (HTML attribute value safety).</li>
-     *   <li>{@code ch < 33} or {@code ch > 126} -- percent-encoded through UTF-8.</li>
+     *   <li>{@code <}, {@code >}, {@code ch < 33} or {@code ch > 126} -- percent-encoded through UTF-8.</li>
      * </ul>
      *
      * <p>Importantly, {@code %} is NOT encoded: encoding it would double-encode anything already
@@ -581,7 +582,7 @@ public final class HtmlUtils {
         for (int i = start; i < end; i++) {
             char ch = textBuff[i];
 
-            if (ch > 32 && ch < 127 && ch != '"' && ch != '?') {
+            if (ch > 32 && ch < 127 && ch != '"' && ch != '?' && ch != '<' && ch != '>') {
                 continue;
             }
 
@@ -825,7 +826,19 @@ public final class HtmlUtils {
     // ----------------------------------------------------------
     //
     public static boolean validateEncoding(String encoding) {
-        return Charset.isSupported(encoding);
+        try {
+            return Charset.isSupported(encoding);
+        } catch (IllegalCharsetNameException e) {
+            return false;
+        }
+    }
+
+    /**
+     * @param encoding the character encoding to check, may be {@code null}
+     * @return the given character encoding if it is supported, or else UTF-8
+     */
+    public static String getSupportedEncoding(String encoding) {
+        return encoding != null && validateEncoding(encoding) ? encoding : RIConstants.CHAR_ENCODING;
     }
 
     // ----------------------------------------------------------

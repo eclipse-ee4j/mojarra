@@ -22,7 +22,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Map;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 import com.sun.faces.renderkit.RenderKitUtils;
@@ -61,10 +61,9 @@ public class FileRenderer extends TextRenderer {
 
         assert clientId != null;
         ExternalContext externalContext = context.getExternalContext();
-        Map<String, String> requestMap = externalContext.getRequestParameterMap();
 
-        if (requestMap.containsKey(clientId)) {
-            setSubmittedValue(component, requestMap.get(clientId));
+        if (!isMultipartRequest(externalContext)) {
+            return;
         }
 
         HttpServletRequest request = (HttpServletRequest) externalContext.getRequest();
@@ -89,6 +88,11 @@ public class FileRenderer extends TextRenderer {
             throw new FacesException(ioe);
         }
 
+    }
+
+    private static boolean isMultipartRequest(ExternalContext externalContext) {
+        String contentType = externalContext.getRequestContentType();
+        return contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/");
     }
 
     // If we are in Project Stage Development mode, the parent form

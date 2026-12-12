@@ -17,6 +17,8 @@
 package com.sun.faces.application.resource;
 
 import static com.sun.faces.RIConstants.EMPTY_STRING;
+import static com.sun.faces.RIConstants.FLOW_DEFINITION_ID_SUFFIX;
+import static com.sun.faces.RIConstants.FLOW_DEFINITION_ID_SUFFIX_LENGTH;
 import static com.sun.faces.RIConstants.FLOW_IN_JAR_PREFIX;
 import static com.sun.faces.config.WebConfiguration.META_INF_CONTRACTS_DIR;
 import static com.sun.faces.config.WebConfiguration.WebContextInitParameter.FaceletsSuffix;
@@ -91,6 +93,10 @@ public class FaceletWebappResourceHelper extends ResourceHelper {
     public ResourceInfo findResource(LibraryInfo library, String resourceName, String localePrefix, boolean compressable, FacesContext ctx) {
         if (localePrefix != null) {
             // FCAPUTO localized facelets are not yet allowed
+            return null;
+        }
+
+        if (isFlowDefinition(resourceName)) {
             return null;
         }
 
@@ -197,6 +203,15 @@ public class FaceletWebappResourceHelper extends ResourceHelper {
         }
 
         return url;
+    }
+
+    /**
+     * A flow definition file is application configuration, never a Facelet: building it would evaluate its EL
+     * expressions.
+     */
+    private static boolean isFlowDefinition(String resourceName) {
+        return resourceName.regionMatches(true, resourceName.length() - FLOW_DEFINITION_ID_SUFFIX_LENGTH, FLOW_DEFINITION_ID_SUFFIX, 0,
+                FLOW_DEFINITION_ID_SUFFIX_LENGTH);
     }
 
     private URL findResourceUrlConsideringFlows(String resourceName, boolean[] outDoNotCache) throws IOException {

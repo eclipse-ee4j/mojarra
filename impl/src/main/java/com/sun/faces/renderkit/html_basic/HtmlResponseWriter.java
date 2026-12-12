@@ -116,8 +116,12 @@ public class HtmlResponseWriter extends ResponseWriter {
     // HtmlResponseWriter to use when buffering is required
     private Writer origWriter;
 
+    private final CDATAEndGuard cdataEndGuard;
+
     // Keep one instance of the script buffer per Writer
     private FastStringWriter scriptBuffer;
+    private boolean scriptBufferedInCdata;
+    private boolean withinXhtmlCdataWrapper;
 
     // Enables hiding of inlined script and style
     // elements from old browsers
@@ -153,6 +157,7 @@ public class HtmlResponseWriter extends ResponseWriter {
     private char[] markupBuffer = new char[64];
 
     private char[] charHolder = new char[1];
+    private char lastScriptOrStyleTextChar;
 
     private Deque<String> elementNames;
 
@@ -228,7 +233,8 @@ public class HtmlResponseWriter extends ResponseWriter {
     public HtmlResponseWriter(Writer writer, String contentType, String encoding, Boolean isScriptHidingEnabled, Boolean isScriptInAttributeValueEnabled,
             WebConfiguration.DisableUnicodeEscaping disableUnicodeEscaping, boolean isPartial) throws FacesException {
 
-        this.writer = writer;
+        cdataEndGuard = isPartial ? writer instanceof CDATAEndGuard ? (CDATAEndGuard) writer : new CDATAEndGuard(writer) : null;
+        this.writer = cdataEndGuard != null ? cdataEndGuard : writer;
 
         if (contentType != null) {
             this.contentType = contentType;
@@ -351,10 +357,15 @@ public class HtmlResponseWriter extends ResponseWriter {
     @Override
     public ResponseWriter cloneWithWriter(Writer writer) {
         try {
-            HtmlResponseWriter responseWriter = new HtmlResponseWriter(writer, getContentType(), getCharacterEncoding(), isScriptHidingEnabled,
+            Writer target = cdataEndGuard != null && writer == cdataEndGuard.out ? cdataEndGuard : writer;
+            HtmlResponseWriter responseWriter = new HtmlResponseWriter(target, getContentType(), getCharacterEncoding(), isScriptHidingEnabled,
                     isScriptInAttributeValueEnabled, disableUnicodeEscaping, isPartial);
             responseWriter.dontEscape = dontEscape;
             responseWriter.writingCdata = writingCdata;
+            responseWriter.withinScript = withinScript;
+            responseWriter.withinStyle = withinStyle;
+            responseWriter.lastScriptOrStyleTextChar = lastScriptOrStyleTextChar;
+            responseWriter.withinXhtmlCdataWrapper = withinXhtmlCdataWrapper || closeStart && opensXhtmlCdataWrapper();
             return responseWriter;
 
         } catch (FacesException e) {
@@ -401,6 +412,7 @@ public class HtmlResponseWriter extends ResponseWriter {
         }
 
         ElementKind kind = ElementKind.of(name);
+        lastScriptOrStyleTextChar = 0;
 
         // Keep track when we are exiting a script or style element for escaping purposes.
         if (kind == ElementKind.SCRIPT) {
@@ -478,6 +490,7 @@ public class HtmlResponseWriter extends ResponseWriter {
                     } else {
                         writer.write("\n]]>\n");
                     }
+                    withinXhtmlCdataWrapper = false;
                 }
             } else {
                 if (isScriptHidingEnabled) {
@@ -579,6 +592,7 @@ public class HtmlResponseWriter extends ResponseWriter {
         closeStartIfNecessary();
         isScriptOrStyle(kind);
         scriptOrStyleSrc = false;
+        lastScriptOrStyleTextChar = 0;
         if (kind == ElementKind.CDATA) {
             isCdata = true;
             startCDATA();
@@ -619,8 +633,12 @@ public class HtmlResponseWriter extends ResponseWriter {
             throw new IllegalStateException("CDATA tags may not nest");
         }
         closeStartIfNecessary();
+        flushScriptBufferThroughGuard();
         writingCdata = true;
         writer.write("<![CDATA[");
+        if (cdataEndGuard != null) {
+            cdataEndGuard.startSection();
+        }
         closeStart = false;
     }
 
@@ -634,6 +652,10 @@ public class HtmlResponseWriter extends ResponseWriter {
     @Override
     public void endCDATA() throws IOException {
         closeStartIfNecessary();
+        flushScriptBufferThroughGuard();
+        if (cdataEndGuard != null) {
+            cdataEndGuard.endSection();
+        }
         writer.write("]]>");
         writingCdata = false;
     }
@@ -642,30 +664,50 @@ public class HtmlResponseWriter extends ResponseWriter {
     public void write(char[] cbuf) throws IOException {
         closeStartIfNecessary();
         writer.write(cbuf);
+
+        if (dontEscape && cbuf.length > 0) {
+            lastScriptOrStyleTextChar = cbuf[cbuf.length - 1];
+        }
     }
 
     @Override
     public void write(int c) throws IOException {
         closeStartIfNecessary();
         writer.write(c);
+
+        if (dontEscape) {
+            lastScriptOrStyleTextChar = (char) c;
+        }
     }
 
     @Override
     public void write(String str) throws IOException {
         closeStartIfNecessary();
         writer.write(str);
+
+        if (dontEscape && !str.isEmpty()) {
+            lastScriptOrStyleTextChar = str.charAt(str.length() - 1);
+        }
     }
 
     @Override
     public void write(char[] cbuf, int off, int len) throws IOException {
         closeStartIfNecessary();
         writer.write(cbuf, off, len);
+
+        if (dontEscape && len > 0) {
+            lastScriptOrStyleTextChar = cbuf[off + len - 1];
+        }
     }
 
     @Override
     public void write(String str, int off, int len) throws IOException {
         closeStartIfNecessary();
         writer.write(str, off, len);
+
+        if (dontEscape && len > 0) {
+            lastScriptOrStyleTextChar = str.charAt(off + len - 1);
+        }
     }
 
     /**
@@ -780,12 +822,7 @@ public class HtmlResponseWriter extends ResponseWriter {
         closeStartIfNecessary();
         
         if (dontEscape) {
-            if (writingCdata) {
-                charHolder[0] = text;
-                writeUnescapedCData(charHolder, 0, 1);
-            } else {
-                writer.write(text);
-            }
+            writeScriptOrStyleText(String.valueOf(text));
         } else if (isPartial || !writingCdata) {
             charHolder[0] = text;
             HtmlUtils.writeText(writer, escapeUnicode, escapeIso, charHolder, isPartial);
@@ -823,11 +860,7 @@ public class HtmlResponseWriter extends ResponseWriter {
         if (text.length == 0) return;
 
         if (dontEscape) {
-            if (writingCdata) {
-                writeUnescapedCData(text, 0, text.length);
-            } else {
-                writer.write(text);
-            }
+            writeScriptOrStyleText(new String(text));
         } else if (isPartial || !writingCdata) {
             HtmlUtils.writeText(writer, escapeUnicode, escapeIso, text, isPartial);
         } else { // if writingCdata
@@ -862,11 +895,7 @@ public class HtmlResponseWriter extends ResponseWriter {
         if (textStr.length() == 0) return;
 
         if (dontEscape) {
-            if (writingCdata && !textStr.isEmpty()) {
-                writeUnescapedCData(textStr.toCharArray(), 0, textStr.length());
-            } else {
-                writer.write(textStr);
-            }
+            writeScriptOrStyleText(textStr);
         } else if (isPartial || !writingCdata) {
             ensureTextBufferCapacity(textStr);
             HtmlUtils.writeText(writer, escapeUnicode, escapeIso, textStr, textBuffer, isPartial);
@@ -925,11 +954,7 @@ public class HtmlResponseWriter extends ResponseWriter {
         }
 
         if (dontEscape) {
-            if (writingCdata) {
-                writeUnescapedCData(text, off, len);
-            } else {
-                writer.write(text, off, len);
-            }
+            writeScriptOrStyleText(new String(text, off, len));
         } else if (isPartial || !writingCdata) {
             HtmlUtils.writeText(writer, escapeUnicode, escapeIso, text, off, len, isPartial);
         } else { // if (writingCdata)
@@ -1070,18 +1095,15 @@ public class HtmlResponseWriter extends ResponseWriter {
             closeStart = false;
             if (isScriptOrStyle() && !scriptOrStyleSrc) {
                 isXhtml = getContentType().equals(RIConstants.XHTML_CONTENT_TYPE);
-                if (isXhtml) {
-                    if (!writingCdata) {
-                        if (isScript) {
-                            writer.write("\n//<![CDATA[\n");
-                        } else {
-                            writer.write("\n<![CDATA[\n");
-                        }
+                if (opensXhtmlCdataWrapper()) {
+                    if (isScript) {
+                        writer.write("\n//<![CDATA[\n");
+                    } else {
+                        writer.write("\n<![CDATA[\n");
                     }
-                } else {
-                    if (isScriptHidingEnabled) {
-                        writer.write("\n<!--\n");
-                    }
+                    withinXhtmlCdataWrapper = true;
+                } else if (!isXhtml && isScriptHidingEnabled) {
+                    writer.write("\n<!--\n");
                 }
                 origWriter = writer;
                 if (scriptBuffer == null) {
@@ -1089,6 +1111,7 @@ public class HtmlResponseWriter extends ResponseWriter {
                 }
                 scriptBuffer.reset();
                 writer = scriptBuffer;
+                scriptBufferedInCdata = writingCdata;
                 isScript = false;
                 isStyle = false;
             }
@@ -1225,6 +1248,14 @@ public class HtmlResponseWriter extends ResponseWriter {
     }
 
     /**
+     * Whether closing the pending start tag opens the CDATA section this writer encloses the text of a script or style
+     * element of an XHTML page in.
+     */
+    private boolean opensXhtmlCdataWrapper() {
+        return isScriptOrStyle() && !scriptOrStyleSrc && !writingCdata && getContentType().equals(RIConstants.XHTML_CONTENT_TYPE);
+    }
+
+    /**
      * Coarse element-name classification used by start/end element handling. Classifying once
      * up-front lets the rest of the method dispatch via {@code kind ==} checks instead of
      * repeated case-insensitive name comparisons.
@@ -1295,8 +1326,9 @@ public class HtmlResponseWriter extends ResponseWriter {
             return;
         }
         // > 2 char case
-        boolean last = false;
-        for (int i = offset; i < length - 2; i++) {
+        int end = offset + length;
+        int i = offset;
+        for (; i < end - 2; i++) {
             if (cbuf[i] == '<' && cbuf[i + 1] == '!' && cbuf[i + 2] == '[') {
                 appendBuffer(ESCAPEDSTART);
                 i += 2;
@@ -1306,25 +1338,14 @@ public class HtmlResponseWriter extends ResponseWriter {
             } else {
                 appendBuffer(cbuf[i]);
             }
-            if (i == offset + length - 1) {
-                last = true;
-            }
         }
-        // if we didn't look at the last characters, look at them now
-        if (!last) {
-            if (cbuf[offset + length - 2] == '<') {
+        for (; i < end; i++) {
+            if (cbuf[i] == '<') {
                 appendBuffer(ESCAPEDLT);
-            } else if (cbuf[offset + length - 2] == ']') {
+            } else if (cbuf[i] == ']') {
                 appendBuffer(ESCAPEDSINGLEBRACKET);
             } else {
-                appendBuffer(cbuf[offset + length - 2]);
-            }
-            if (cbuf[offset + length - 1] == '<') {
-                appendBuffer(ESCAPEDLT);
-            } else if (cbuf[offset + length - 1] == ']') {
-                appendBuffer(ESCAPEDSINGLEBRACKET);
-            } else {
-                appendBuffer(cbuf[offset + length - 1]);
+                appendBuffer(cbuf[i]);
             }
         }
         flushBuffer();
@@ -1373,6 +1394,17 @@ public class HtmlResponseWriter extends ResponseWriter {
     }
 
     /*
+     * The guard only sees buffered script or style text once it is flushed, so flush the text of a script or style
+     * started within a CDATA section before the CDATA section state of the guard changes.
+     */
+    private void flushScriptBufferThroughGuard() throws IOException {
+        if (cdataEndGuard != null && writer == scriptBuffer && scriptBufferedInCdata) {
+            origWriter.write(scriptBuffer.getBuffer().toString());
+            scriptBuffer.reset();
+        }
+    }
+
+    /*
      * flush the cdatabuffer to the writer
      */
     private void flushBuffer() throws IOException {
@@ -1384,9 +1416,102 @@ public class HtmlResponseWriter extends ResponseWriter {
     }
 
     /**
+     * Write text within a script or style element. Such text is not escaped as HTML, because the user agent does not
+     * unescape it. Only the end tag of the element itself, {@code </script} or {@code </style} in any case, is escaped as
+     * {@code <\/}, so that no text can end the element; within a script string or a style string that means the same. The
+     * end tag is also escaped when it is split over several texts, and when a text ends in a part of it, because the next
+     * text may complete it. Within the CDATA section this writer opens around the text on an XHTML page, a
+     * {@code >} after a {@code ]} is also split over two sections, see {@link #splitCdataSectionEnds(String, char)}.
+     */
+    private void writeScriptOrStyleText(String text) throws IOException {
+        char previous = lastScriptOrStyleTextChar;
+        String escaped = escapeEndTagOpenings(text);
+
+        if (writingCdata) {
+            writeUnescapedCData(escaped.toCharArray(), 0, escaped.length());
+        } else if (withinXhtmlCdataWrapper) {
+            writer.write(splitCdataSectionEnds(escaped, previous));
+        } else {
+            writer.write(escaped);
+        }
+    }
+
+    /**
+     * Splits the text over two CDATA sections before every {@code >} which follows a {@code ]}, also when the given
+     * previous char, the last one of the preceding text, is that {@code ]}. The XML parser joins the sections again.
+     */
+    private static String splitCdataSectionEnds(String text, char previous) {
+        if (text.isEmpty()) {
+            return text;
+        }
+
+        StringBuilder split = null;
+        int copied = 0;
+        int greaterThan = previous == ']' && text.charAt(0) == '>' ? 0 : nextCdataSectionEnd(text, 0);
+
+        while (greaterThan >= 0) {
+            if (split == null) {
+                split = new StringBuilder(text.length() + BREAKCDATA.length());
+            }
+
+            split.append(text, copied, greaterThan).append(BREAKCDATA);
+            copied = greaterThan;
+            greaterThan = nextCdataSectionEnd(text, greaterThan + 1);
+        }
+
+        return split == null ? text : split.append(text, copied, text.length()).toString();
+    }
+
+    private static int nextCdataSectionEnd(String text, int fromIndex) {
+        int bracket = text.indexOf("]>", fromIndex);
+        return bracket < 0 ? -1 : bracket + 1;
+    }
+
+    private String escapeEndTagOpenings(String text) {
+        if (text.isEmpty()) {
+            return text;
+        }
+
+        String elementName = withinScript ? "script" : "style";
+        StringBuilder escaped = null;
+        int copied = 0;
+        int slash = lastScriptOrStyleTextChar == '<' && text.charAt(0) == '/' ? 0 : nextEndTagSlash(text, 0);
+
+        while (slash >= 0) {
+            if (startsWithEndTagName(text, slash + 1, elementName)) {
+                if (escaped == null) {
+                    escaped = new StringBuilder(text.length() + 1);
+                }
+
+                escaped.append(text, copied, slash).append('\\');
+                copied = slash;
+            }
+
+            slash = nextEndTagSlash(text, slash + 1);
+        }
+
+        lastScriptOrStyleTextChar = text.charAt(text.length() - 1);
+        return escaped == null ? text : escaped.append(text, copied, text.length()).toString();
+    }
+
+    private static int nextEndTagSlash(String text, int fromIndex) {
+        int endTagOpening = text.indexOf("</", fromIndex);
+        return endTagOpening < 0 ? -1 : endTagOpening + 1;
+    }
+
+    private static boolean startsWithEndTagName(String text, int index, String elementName) {
+        return text.regionMatches(true, index, elementName, 0, Math.min(elementName.length(), text.length() - index));
+    }
+
+    /**
      * When writing un-escaped CDATA, "]]>" sequence still has to be escaped by breaking CDATA block.
      */
     private void writeUnescapedCData(char[] cbuf, int offset, int length) throws IOException {
+        if (cdataEndGuard != null && (writer != scriptBuffer || scriptBufferedInCdata)) {
+            writer.write(cbuf, offset, length);
+            return;
+        }
+
         // single char case
         if (length == 1) {
             if (cbuf[offset] == ']') {
@@ -1412,31 +1537,140 @@ public class HtmlResponseWriter extends ResponseWriter {
         }
 
         // > 2 char case
-        boolean last = false;
-        for (int i = offset; i < length - 2; i++) {
+        int end = offset + length;
+        int i = offset;
+        for (; i < end - 2; i++) {
             if (cbuf[i] == ']' && cbuf[i + 1] == ']' && cbuf[i + 2] == '>') {
                 appendBuffer(ESCAPEDEND);
                 i += 2;
             } else {
                 appendBuffer(cbuf[i]);
             }
-            if (i == offset + length - 1) {
-                last = true;
-            }
         }
-        // if we didn't look at the last characters, look at them now
-        if (!last) {
-            if (cbuf[offset + length - 2] == ']') {
+        for (; i < end; i++) {
+            if (cbuf[i] == ']') {
                 appendBuffer(ESCAPEDSINGLEBRACKET);
             } else {
-                appendBuffer(cbuf[offset + length - 2]);
-            }
-            if (cbuf[offset + length - 1] == ']') {
-                appendBuffer(ESCAPEDSINGLEBRACKET);
-            } else {
-                appendBuffer(cbuf[offset + length - 1]);
+                appendBuffer(cbuf[i]);
             }
         }
         flushBuffer();
+    }
+
+    /**
+     * Splits each CDATA end sequence written while a CDATA section is open over two CDATA sections, also when the
+     * sequence is spread over several write calls.
+     */
+    private static final class CDATAEndGuard extends Writer {
+
+        private static final String SPLIT_CDATA_END = "]]><![CDATA[";
+        private static final int CDATA_END_BRACKETS = 2;
+        private static final char NO_CHAR = '\0';
+
+        private final Writer out;
+        private boolean inSection;
+        private int trailingBrackets;
+
+        CDATAEndGuard(Writer out) {
+            this.out = out;
+        }
+
+        void startSection() {
+            inSection = true;
+            trailingBrackets = 0;
+        }
+
+        void endSection() {
+            inSection = false;
+        }
+
+        @Override
+        public void write(int c) throws IOException {
+            if (inSection) {
+                if (c == '>' && isPrecededByCDATAEndBrackets(0, NO_CHAR, NO_CHAR)) {
+                    out.write(SPLIT_CDATA_END);
+                }
+                updateTrailingBrackets(1, (char) c, NO_CHAR);
+            }
+            out.write(c);
+        }
+
+        @Override
+        public void write(char[] cbuf, int off, int len) throws IOException {
+            if (!inSection) {
+                out.write(cbuf, off, len);
+                return;
+            }
+
+            int start = off;
+            int end = off + len;
+            for (int i = off; i < end; i++) {
+                if (cbuf[i] == '>' && isPrecededByCDATAEndBrackets(i - off, i > off ? cbuf[i - 1] : NO_CHAR, i > off + 1 ? cbuf[i - 2] : NO_CHAR)) {
+                    out.write(cbuf, start, i - start);
+                    out.write(SPLIT_CDATA_END);
+                    start = i;
+                }
+            }
+            out.write(cbuf, start, end - start);
+            updateTrailingBrackets(len, len > 0 ? cbuf[end - 1] : NO_CHAR, len > 1 ? cbuf[end - 2] : NO_CHAR);
+        }
+
+        @Override
+        public void write(String str, int off, int len) throws IOException {
+            if (!inSection) {
+                out.write(str, off, len);
+                return;
+            }
+
+            int start = off;
+            int end = off + len;
+            for (int i = str.indexOf('>', off); i >= 0 && i < end; i = str.indexOf('>', i + 1)) {
+                if (isPrecededByCDATAEndBrackets(i - off, i > off ? str.charAt(i - 1) : NO_CHAR, i > off + 1 ? str.charAt(i - 2) : NO_CHAR)) {
+                    out.write(str, start, i - start);
+                    out.write(SPLIT_CDATA_END);
+                    start = i;
+                }
+            }
+            out.write(str, start, end - start);
+            updateTrailingBrackets(len, len > 0 ? str.charAt(end - 1) : NO_CHAR, len > 1 ? str.charAt(end - 2) : NO_CHAR);
+        }
+
+        /**
+         * @param charsBefore number of chars of the current write call before the '>'.
+         * @param previous the char right before the '>', if within the current write call.
+         * @param beforePrevious the char two positions before the '>', if within the current write call.
+         */
+        private boolean isPrecededByCDATAEndBrackets(int charsBefore, char previous, char beforePrevious) {
+            if (charsBefore >= CDATA_END_BRACKETS) {
+                return previous == ']' && beforePrevious == ']';
+            }
+            if (charsBefore == 1) {
+                return previous == ']' && trailingBrackets >= 1;
+            }
+            return trailingBrackets == CDATA_END_BRACKETS;
+        }
+
+        private void updateTrailingBrackets(int length, char last, char beforeLast) {
+            if (length == 0) {
+                return;
+            }
+            if (last != ']') {
+                trailingBrackets = 0;
+            } else if (length == 1) {
+                trailingBrackets = Math.min(trailingBrackets + 1, CDATA_END_BRACKETS);
+            } else {
+                trailingBrackets = beforeLast == ']' ? CDATA_END_BRACKETS : 1;
+            }
+        }
+
+        @Override
+        public void flush() throws IOException {
+            out.flush();
+        }
+
+        @Override
+        public void close() throws IOException {
+            out.close();
+        }
     }
 }

@@ -201,7 +201,8 @@ public class DefaultFaceletFactory {
      * Resolves a path based on the passed URL. If the path starts with '/', then resolve the path against
      * {@link jakarta.faces.context.ExternalContext#getResource(java.lang.String)
      * jakarta.faces.context.ExternalContext#getResource(java.lang.String)}. Otherwise create a new URL via
-     * {@link URL#URL(java.net.URL, java.lang.String) URL(URL, String)}.
+     * {@link URL#URL(java.net.URL, java.lang.String) URL(URL, String)} from the path without its query string and
+     * fragment, and with every run of slashes collapsed into one.
      *
      * @param source base to resolve from
      * @param path relative path to the source
@@ -231,7 +232,7 @@ public class DefaultFaceletFactory {
         // A relative src/template must resolve to a Facelet inside this application. Reject absolute
         // URLs (http:, file:, jar:, ...) whose scheme discards the base, "../" traversal that escapes
         // the deployment, and any non-Facelet resource.
-        URL url = new URL(source, path);
+        URL url = new URL(source, toCanonicalRelativePath(path));
         requireSameOrigin(source, url, path);
         requireWithinApplicationRoot(source, url, path);
         requireFaceletResource(url, path);
@@ -252,6 +253,41 @@ public class DefaultFaceletFactory {
         if (path.indexOf('%') >= 0 || path.indexOf('\\') >= 0) {
             throw new FacesFileNotFoundException(path + RELATIVE_PATH_REQUIRED);
         }
+    }
+
+    /**
+     * Returns the given relative path without its query string and fragment, and with every run of slashes collapsed into
+     * one. A Facelet is a file, so neither carries meaning in a path to one. The resolved url is the key the Facelet is
+     * cached under, so each spelling of a path to the same file must resolve to the same url.
+     *
+     * @param path relative path as declared by the Facelet.
+     * @return the canonical relative path.
+     * @throws FacesFileNotFoundException if nothing remains of the path.
+     */
+    private static String toCanonicalRelativePath(String path) throws FacesFileNotFoundException {
+        if (!path.isEmpty() && path.indexOf('?') < 0 && path.indexOf('#') < 0 && !path.contains("//")) {
+            return path;
+        }
+
+        StringBuilder canonical = new StringBuilder(path.length());
+
+        for (int i = 0; i < path.length(); i++) {
+            char c = path.charAt(i);
+
+            if (c == '?' || c == '#') {
+                break;
+            }
+
+            if (c != '/' || canonical.length() == 0 || canonical.charAt(canonical.length() - 1) != '/') {
+                canonical.append(c);
+            }
+        }
+
+        if (canonical.length() == 0) {
+            throw new FacesFileNotFoundException(path + RELATIVE_PATH_REQUIRED);
+        }
+
+        return canonical.toString();
     }
 
     private void requireSameOrigin(URL source, URL url, String path) throws FacesFileNotFoundException {
@@ -377,10 +413,10 @@ public class DefaultFaceletFactory {
      * @param src url of the facelet declaring the path.
      * @param relativePath path as declared by that facelet.
      * @return true if that facelet may not access that path.
-     * @throws MalformedURLException if the path cannot be resolved against the source url.
+     * @throws IOException if the path cannot be resolved against the source url.
      */
-    public boolean isContractsResourceAccessDenied(URL src, String relativePath) throws MalformedURLException {
-        String targetPath = relativePath.startsWith("/") ? relativePath : getWebappPath(new URL(src, relativePath));
+    public boolean isContractsResourceAccessDenied(URL src, String relativePath) throws IOException {
+        String targetPath = relativePath.startsWith("/") ? relativePath : getWebappPath(new URL(src, toCanonicalRelativePath(relativePath)));
 
         if (targetPath == null || !manager.isContractsResource(targetPath)) {
             return false;

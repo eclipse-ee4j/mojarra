@@ -22,6 +22,7 @@ import com.sun.faces.application.view.FaceletViewHandlingStrategy;
 import com.sun.faces.facelets.tag.TagHandlerImpl;
 
 import jakarta.faces.component.UIComponent;
+import jakarta.faces.context.FacesContext;
 import jakarta.faces.view.facelets.FaceletContext;
 import jakarta.faces.view.facelets.TagConfig;
 
@@ -35,7 +36,8 @@ public class ImplementationHandler extends TagHandlerImpl {
 
     @Override
     public void apply(FaceletContext ctx, UIComponent parent) throws IOException {
-        if (!FaceletViewHandlingStrategy.isBuildingMetadata(ctx.getFacesContext())) {
+        FacesContext context = ctx.getFacesContext();
+        if (!FaceletViewHandlingStrategy.isBuildingMetadata(context) && InterfaceHandler.ensureAppliedIntoCompositeComponent(context, parent)) {
             nextHandler.apply(ctx, parent);
         }
     }

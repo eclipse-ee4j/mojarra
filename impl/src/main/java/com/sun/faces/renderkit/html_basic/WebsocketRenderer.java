@@ -55,8 +55,6 @@ public class WebsocketRenderer extends HtmlBasicRenderer implements ComponentSys
 
     public static final String RENDERER_TYPE = "jakarta.faces.Websocket";
 
-    private static final String SCRIPT_INIT = "faces.push.init('%s','%s','%s',%s,%s,%s);";
-
     // Actions --------------------------------------------------------------------------------------------------------
 
     /**
@@ -94,7 +92,15 @@ public class WebsocketRenderer extends HtmlBasicRenderer implements ComponentSys
 
             RenderKitUtils.renderFacesJsBeforeImmediateScript(context);
 
-            RenderKitUtils.renderScript(context, component, clientId, String.format(SCRIPT_INIT, clientId, url, channel, functions, behaviors, connected));
+            StringBuilder script = new StringBuilder("faces.push.init(");
+            RenderKitUtils.appendQuotedValue(script, clientId);
+            script.append(",");
+            RenderKitUtils.appendQuotedValue(script, url);
+            script.append(",");
+            RenderKitUtils.appendQuotedValue(script, channel);
+            script.append(",").append(functions).append(",").append(behaviors).append(",").append(connected).append(");");
+
+            RenderKitUtils.renderScript(context, component, clientId, script.toString());
         }
     }
 
@@ -116,7 +122,9 @@ public class WebsocketRenderer extends HtmlBasicRenderer implements ComponentSys
         for (Entry<String, List<ClientBehavior>> entry : clientBehaviorsByEvent.entrySet()) {
             String event = entry.getKey();
             List<ClientBehavior> clientBehaviors = entry.getValue();
-            scripts.append(scripts.length() > 1 ? "," : "").append(event).append(":[");
+            scripts.append(scripts.length() > 1 ? "," : "");
+            RenderKitUtils.appendQuotedValue(scripts, event);
+            scripts.append(":[");
 
             for (int i = 0; i < clientBehaviors.size(); i++) {
                 scripts.append(i > 0 ? "," : "").append("function(event){");

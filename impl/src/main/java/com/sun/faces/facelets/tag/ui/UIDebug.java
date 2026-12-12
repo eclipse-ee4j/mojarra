@@ -16,6 +16,8 @@
 
 package com.sun.faces.facelets.tag.ui;
 
+import static jakarta.faces.application.ProjectStage.Development;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -75,7 +77,7 @@ public final class UIDebug extends UIComponentBase {
     @Override
     public void encodeBegin(FacesContext facesContext) throws IOException {
 
-        if (isRendered()) {
+        if (isRendered() && facesContext.isProjectStage(Development)) {
             pushComponentToEL(facesContext, this);
             String actionId = facesContext.getApplication().getViewHandler().getActionURL(facesContext, facesContext.getViewRoot().getViewId());
 
@@ -87,15 +89,11 @@ public final class UIDebug extends UIComponentBase {
                     "window.open(URL, id, 'toolbar=0,scrollbars=1,location=0,statusbar=0,menubar=0,resizable=1,width=800,height=600,left=240,top=212'); };");
             sb.append("(function() { if (typeof faceletsDebug === 'undefined') { var faceletsDebug = false; } if (!faceletsDebug) {");
             sb.append("var faceletsOrigKeyup = document.onkeyup;");
-            sb.append("document.onkeyup = function(e) { if (window.event) e = window.event; if (String.fromCharCode(e.keyCode) == '")
-              .append(getHotkey())
-              .append("' & e.shiftKey & e.ctrlKey) faceletsDebugWindow('");
-            sb.append(actionId);
-            sb.append(actionId.indexOf('?') == -1 ? '?' : '&');
-            sb.append(KEY);
-            sb.append('=');
-            sb.append(writeDebugOutput(facesContext));
-            sb.append("'); faceletsDebug = true; if (faceletsOrigKeyup) faceletsOrigKeyup(e); };\n");
+            sb.append("document.onkeyup = function(e) { if (window.event) e = window.event; if (String.fromCharCode(e.keyCode) == ");
+            RenderKitUtils.appendQuotedValue(sb, getHotkey());
+            sb.append(" & e.shiftKey & e.ctrlKey) faceletsDebugWindow(");
+            RenderKitUtils.appendQuotedValue(sb, actionId + (actionId.indexOf('?') == -1 ? '?' : '&') + KEY + '=' + writeDebugOutput(facesContext));
+            sb.append("); faceletsDebug = true; if (faceletsOrigKeyup) faceletsOrigKeyup(e); };\n");
             sb.append("}})();");
             sb.append("//]]>\n");
 
@@ -143,7 +141,7 @@ public final class UIDebug extends UIComponentBase {
 
     public static boolean debugRequest(FacesContext faces) {
         String id = faces.getExternalContext().getRequestParameterMap().get(KEY);
-        if (id != null) {
+        if (id != null && faces.isProjectStage(Development)) {
             Object resp = faces.getExternalContext().getResponse();
             if (!faces.getResponseComplete() && resp instanceof HttpServletResponse) {
                 try {

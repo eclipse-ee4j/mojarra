@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.io.ObjectOutputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Field;
+import java.lang.reflect.InaccessibleObjectException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -48,15 +49,7 @@ import java.util.List;
 
 public class DebugObjectOutputStream extends ObjectOutputStream {
 
-    private static final Field DEPTH_FIELD;
-    static {
-        try {
-            DEPTH_FIELD = ObjectOutputStream.class.getDeclaredField("depth");
-            DEPTH_FIELD.setAccessible(true);
-        } catch (NoSuchFieldException e) {
-            throw new AssertionError(e);
-        }
-    }
+    private static final Field DEPTH_FIELD = findDepthField();
 
     final List<Object> stack = new ArrayList<>();
 
@@ -104,9 +97,27 @@ public class DebugObjectOutputStream extends ObjectOutputStream {
     }
 
     /**
-     * Returns a 0-based depth within the object graph of the current object being serialized.
+     * Returns the depth field of {@link ObjectOutputStream}, or <code>null</code> when <code>java.base</code> does not open <code>java.io</code> to this
+     * class. Without it, the stack holds only the last object written, and stops at the first {@link IOException} in the object graph.
+     */
+    private static Field findDepthField() {
+        try {
+            Field depthField = ObjectOutputStream.class.getDeclaredField("depth");
+            depthField.setAccessible(true);
+            return depthField;
+        } catch (NoSuchFieldException | InaccessibleObjectException | SecurityException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Returns a 0-based depth within the object graph of the current object being serialized, or 0 when the depth cannot be read.
      */
     private int currentDepth() {
+        if (DEPTH_FIELD == null) {
+            return 0;
+        }
+
         try {
             Integer oneBased = (Integer) DEPTH_FIELD.get(this);
             return oneBased - 1;

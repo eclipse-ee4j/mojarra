@@ -20,10 +20,13 @@ import static com.sun.faces.util.Util.ensureLeadingSlash;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -31,10 +34,12 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import java.util.stream.Stream;
 
+import com.sun.faces.application.ApplicationAssociate;
 import com.sun.faces.config.WebConfiguration;
 import com.sun.faces.util.FacesLogger;
 import com.sun.faces.util.Util;
 
+import jakarta.faces.application.Application;
 import jakarta.faces.application.ProjectStage;
 import jakarta.faces.application.ResourceHandler;
 import jakarta.faces.application.ResourceVisitOption;
@@ -50,6 +55,12 @@ import jakarta.faces.context.FacesContext;
 public class ResourceManager {
 
     private static final Logger LOGGER = FacesLogger.RESOURCE.getLogger();
+
+    /**
+     * A parent path segment after a path separator, in plain and encoded form, in lower case: names are lower-cased
+     * before matching.
+     */
+    private static final String[] PARENT_SEGMENT_SUFFIXES = { "/..", "\\..", "%2f..", "%5c..", "\\u002f..", "\\u005c.." };
 
     /**
      * {@link Pattern} for valid mime types to configure compression.
@@ -86,6 +97,14 @@ public class ResourceManager {
      * issues when writing the compressed content during a lookup.
      */
     private final ReentrantLock lock = new ReentrantLock();
+
+    /**
+     * The locale prefixes read from the message bundle of the application. Only these are accepted from the
+     * <code>loc</code> request parameter.
+     */
+    private final Set<String> bundleLocalePrefixes = ConcurrentHashMap.newKeySet();
+
+    private volatile boolean bundleLocalePrefixesSeeded;
 
     // ------------------------------------------------------------ Constructors
 
@@ -188,7 +207,7 @@ public class ResourceManager {
             if (info == null) {
                 info = doLookup(libraryName, resourceName, localePrefix, true, isViewResource, contracts, ctx);
                 if (info != null) {
-                    addToCache(info, contracts);
+                    addToCache(info, localePrefix, contracts);
                 }
             }
         } finally {
@@ -207,7 +226,7 @@ public class ResourceManager {
         }
 
         if (info != null && !info.isDoNotCache()) {
-            addToCache(info, contracts);
+            addToCache(info, localePrefix, contracts);
         }
 
         return info;
@@ -339,6 +358,16 @@ public class ResourceManager {
         }
     }
 
+    private static boolean endsWithParentSegment(String name) {
+        for (String suffix : PARENT_SEGMENT_SUFFIXES) {
+            if (name.endsWith(suffix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     static boolean nameContainsForbiddenSequence(String name) {
         boolean result = false;
         if (name != null) {
@@ -350,7 +379,7 @@ public class ResourceManager {
                     name.contains("..%2f") || name.contains("..%5c") || name.startsWith("%2f") || name.startsWith("%5c") || name.endsWith("%2f") ||
 
                     name.contains("..\\u002f") || name.contains("..\\u005c") || name.startsWith("\\u002f") || name.startsWith("\\u005c")
-                    || name.endsWith("\\u002f")
+                    || name.endsWith("\\u002f") || endsWithParentSegment(name)
 
             ;
         }
@@ -378,14 +407,15 @@ public class ResourceManager {
      * Adds the the specified {@link ResourceInfo} to the cache.
      *
      * @param info the @{link ResourceInfo} to add.
+     * @param localePrefix the locale prefix the resource was requested with
      * @param contracts the contracts
      */
-    private void addToCache(ResourceInfo info, List<String> contracts) {
+    private void addToCache(ResourceInfo info, String localePrefix, List<String> contracts) {
         if (cache == null) {
             return;
         }
 
-        cache.add(info, contracts);
+        cache.add(info, localePrefix, contracts);
     }
 
     /**
@@ -508,40 +538,101 @@ public class ResourceManager {
      * <code>/resources/en/corp/images/greetings.jpg</code>
      * </p>
      *
+     * <p>
+     * The <code>loc</code> request parameter takes precedence, but only when it holds a prefix of the message bundle for
+     * the default or a supported locale, or one which was read from the message bundle before.
+     * </p>
+     *
      * @param context the {@link FacesContext} for the current request
      * @return the localePrefix based on the current request, or <code>null</code> if no prefix can be determined
      */
     private String getLocalePrefix(FacesContext context) {
+        String requestedLocalePrefix = context.getExternalContext().getRequestParameterMap().get("loc");
 
-        String localePrefix = context.getExternalContext().getRequestParameterMap().get("loc");
+        if (requestedLocalePrefix != null) {
+            if (isBundleLocalePrefix(context, requestedLocalePrefix)) {
+                return requestedLocalePrefix;
+            }
 
-        if (localePrefix != null && !nameContainsForbiddenSequence(localePrefix)) {
-            return localePrefix;
+            if (LOGGER.isLoggable(Level.FINE)) {
+                LOGGER.log(Level.FINE, "Ignoring request parameter loc={0}: not a locale prefix of the message bundle", requestedLocalePrefix);
+            }
+        }
+
+        if (context.getApplication().getMessageBundle() == null) {
+            return null;
+        }
+
+        Locale locale;
+        if (context.getViewRoot() != null) {
+            locale = context.getViewRoot().getLocale();
         } else {
-            localePrefix = null;
+            locale = context.getApplication().getViewHandler().calculateLocale(context);
         }
 
+        return getBundleLocalePrefix(context, locale);
+    }
+
+    private boolean isBundleLocalePrefix(FacesContext context, String localePrefix) {
+        if (!bundleLocalePrefixesSeeded) {
+            seedBundleLocalePrefixes(context);
+        }
+
+        return bundleLocalePrefixes.contains(localePrefix);
+    }
+
+    private void seedBundleLocalePrefixes(FacesContext context) {
+        Application application = context.getApplication();
+        getBundleLocalePrefix(context, application.getDefaultLocale());
+        for (Iterator<Locale> locales = application.getSupportedLocales(); locales.hasNext();) {
+            getBundleLocalePrefix(context, locales.next());
+        }
+        bundleLocalePrefixesSeeded = true;
+    }
+
+    /**
+     * Returns the locale prefix of the message bundle for the given locale, or <code>null</code>, and remembers it as
+     * accepted for the <code>loc</code> request parameter.
+     */
+    private String getBundleLocalePrefix(FacesContext context, Locale locale) {
         String appBundleName = context.getApplication().getMessageBundle();
-        if (null != appBundleName) {
-
-            final Locale locale;
-            if (context.getViewRoot() != null) {
-                locale = context.getViewRoot().getLocale();
-            } else {
-                locale = context.getApplication().getViewHandler().calculateLocale(context);
-            }
-
-            try {
-                ResourceBundle appBundle = ResourceBundle.getBundle(appBundleName, locale, Util.getCurrentLoader(ResourceManager.class));
-                localePrefix = appBundle.getString(ResourceHandler.LOCALE_PREFIX);
-            } catch (MissingResourceException mre) {
-                if (LOGGER.isLoggable(Level.FINEST)) {
-                    LOGGER.log(Level.FINEST, "Ignoring missing resource", mre);
-                }
-            }
+        if (appBundleName == null || locale == null) {
+            return null;
         }
-        return localePrefix;
 
+        try {
+            ResourceBundle appBundle = ResourceBundle.getBundle(appBundleName, locale, Util.getCurrentLoader(ResourceManager.class));
+            String localePrefix = appBundle.getString(ResourceHandler.LOCALE_PREFIX);
+            bundleLocalePrefixes.add(localePrefix);
+            return localePrefix;
+        } catch (MissingResourceException mre) {
+            if (LOGGER.isLoggable(Level.FINEST)) {
+                LOGGER.log(Level.FINEST, "Ignoring missing resource", mre);
+            }
+            return null;
+        }
+    }
+
+    /**
+     * @param context the {@link FacesContext} for the current request
+     * @return the resource library contract of the <code>con</code> request parameter, or <code>null</code> when that is
+     * absent or not a contract available to the application
+     */
+    static String getRequestedContract(FacesContext context) {
+        String contract = context.getExternalContext().getRequestParameterMap().get("con");
+
+        if (contract == null) {
+            return null;
+        }
+
+        if (!ApplicationAssociate.getCurrentInstance().isAvailableResourceLibraryContract(contract)) {
+            if (LOGGER.isLoggable(Level.FINE)) {
+                LOGGER.log(Level.FINE, "Ignoring request parameter con={0}: not an available resource library contract", contract);
+            }
+            return null;
+        }
+
+        return contract;
     }
 
     private List<String> getResourceLibraryContracts(FacesContext context) {
@@ -549,11 +640,9 @@ public class ResourceManager {
         if (viewRoot == null) {
 
             if (context.getApplication().getResourceHandler().isResourceRequest(context)) {
-                // it is a resource request. look at the parameter con=.
-
-                String param = context.getExternalContext().getRequestParameterMap().get("con");
-                if (param != null && !param.isBlank() && !nameContainsForbiddenSequence(param)) {
-                    return Collections.singletonList(param);
+                String contract = getRequestedContract(context);
+                if (contract != null) {
+                    return List.of(contract);
                 }
             }
             // PENDING(edburns): calculate the contracts!

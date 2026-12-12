@@ -224,10 +224,12 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
             // return true if the passed element is a form
             const isFormElement = (element) => element instanceof HTMLFormElement;
 
-            // return true if the passed form needs the view state hidden field
+            // return true if the passed form needs the view state hidden field: a post form which h:form rendered,
+            // which carries a hidden field named after its own client id with that id as value, see FormRenderer
             const isValidForm = (form) => {
                 const id = getFormProperty(form, "id");
-                return id && id.startsWith(context.namingContainerPrefix) && getFormProperty(form, "method") === "post";
+                return id && id.startsWith(context.namingContainerPrefix) && getFormProperty(form, "method") === "post"
+                    && Array.from(getFormProperty(form, "elements")).some(field => field.type === "hidden" && field.name === id && field.value === id);
             };
 
             // if the passed DOM element is a form and is valid,
@@ -341,56 +343,50 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
 
         // --- HTML as String processing functions ----------------------------------------------------------------------------
 
-        // Regex to find all scripts, isolating their attributes [1] and content [2]
-        // g: used with matchAll and replace to process all the script tags
-        // i: case-insensitive (<SCRIPT>, <Script>, ...)
-        const SCRIPT_TAG_REGEX = /<script([^>]*)>([\S\s]*?)<\/script>/gi;
-
-        // Regex to find type attribute
-        const TAG_ATTRIBUTE_TYPE_REGEX = /type="([\S]*?)"/im;
-
         /**
          * Check if a script is executable: its type is not specified or it is text/javascript.
          * Scripts with other types (ld+json for example) are data and must be left in the html.
-         * @param attributes the attributes of a script tag
+         * @param script a script element
          * @returns {boolean} true if the script is executable
          * @ignore
          */
-        const isExecutableScript = function isExecutableScript(attributes) {
-            const type = attributes.match(TAG_ATTRIBUTE_TYPE_REGEX);
-            return !type || type[1] === "text/javascript";
+        const isExecutableScript = function isExecutableScript(script) {
+            const type = script.getAttribute("type");
+            return !type || type === "text/javascript";
         };
 
         /**
-         * Get all executable scripts from supplied string, return them as an array for later processing.
-         * @param html a String containing a portion of html
-         * @returns {RegExpExecArray[]} the script matches: [0] full tag, [1] attributes, [2] content
+         * Remove all the executable scripts from an already parsed element,
+         * preserving scripts whose type is set to something other than text/javascript.
+         * Only script elements count: script markup within attribute values or text is not a script.
+         * @param root the parsed element
+         * @returns {Element[]} the removed script elements, in document order
          * @ignore
          */
-        const getScripts = function getScripts(html) {
-            const scripts = [];
-            for (const script of html.matchAll(SCRIPT_TAG_REGEX)) {
-                if (isExecutableScript(script[1])) {
-                    scripts.push(script);
-                }
+        const extractScripts = function extractScripts(root) {
+            const scripts = Array.from(root.getElementsByTagName("script")).filter(isExecutableScript);
+            for (const script of scripts) {
+                script.remove();
             }
             return scripts;
         };
 
         /**
-         * Remove all the executable scripts from the passed string,
-         * preserving scripts whose type is set to something other than text/javascript.
-         * @param html a String containing a portion of html
-         * @returns {string} the html without the executable scripts
+         * Parse markup in a detached element of this document.
+         * Scripts parsed this way are not run, and stylesheets are not loaded.
+         * @param html the markup
+         * @returns {Element} the element holding the parsed markup
          * @ignore
          */
-        const removeScripts = function removeScripts(html) {
-            return html.replace(SCRIPT_TAG_REGEX, (tag, attributes) => isExecutableScript(attributes) ? EMPTY : tag);
+        const parseHTML = function parseHTML(html) {
+            const parserElement = document.createElement('div');
+            parserElement.innerHTML = html;
+            return parserElement;
         };
 
         /**
-         * Run an array of script nodes,
-         * @param scripts Array of script nodes.
+         * Run an array of script elements.
+         * @param scripts Array of script elements.
          * @ignore
          */
         const runScripts = function runScripts(scripts) {
@@ -414,7 +410,7 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
          * Run script at given index.
          * @param head Document's head.
          * @param loadedScriptUrls URLs of scripts which are already loaded.
-         * @param scripts Array of script nodes.
+         * @param scripts Array of script elements.
          * @param index Index of script to be loaded.
          * @ignore
          */
@@ -423,31 +419,24 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
                 return;
             }
 
-            // Regex to find src attribute
-            const findsrc = /src="([\S]*?)"/im;
             // Regex to remove leading cruft
             const stripStart = /^\s*(<!--)*\s*(\/\/)*\s*(\/\*)*\s*\n*\**\n*\s*\*.*\n*\s*\*\/(<!\[CDATA\[)*/;
 
             const scriptLoadedStates = [ 'loaded','complete' ];
 
-            const scriptStr = scripts[index];
-            const src = scriptStr[1].match(findsrc);
+            const scriptElement = scripts[index];
+            const url = scriptElement.getAttribute("src");
             let scriptLoadedViaUrl = false;
 
             const nonce = getNonce();
 
-            if (!!src && src[1]) {
-                // if this is a file, load it
-                const url = unescapeHTML(src[1]);
+            if (url) {
                 // if this is already loaded, don't load it
                 // it's never necessary, and can make debugging difficult
                 if (loadedScriptUrls.indexOf(url) < 0) {
                     // create script node
                     let scriptNode = document.createElement('script');
-                    const parserElement = document.createElement('div');
-                    parserElement.innerHTML = scriptStr[0];
-                    cloneAttributes(scriptNode, parserElement.firstChild);
-                    deleteNode(parserElement);
+                    cloneAttributes(scriptNode, scriptElement);
                     scriptNode.nonce = nonce;
                     scriptNode.src = url; // add the src to the script node
                     scriptNode.onload = scriptNode.onreadystatechange = function(_, abort) {
@@ -459,9 +448,9 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
                     head.appendChild(scriptNode); // add it to end of the head (and don't remove it)
                     scriptLoadedViaUrl = true;
                 }
-            } else if (!!scriptStr && scriptStr[2]) {
+            } else if (scriptElement.textContent) {
                 // else get content of tag, without leading CDATA and such
-                const script = scriptStr[2].replace(stripStart, EMPTY);
+                const script = scriptElement.textContent.replace(stripStart, EMPTY);
 
                 if (!!script) {
                     executeScriptWithNonce(head, script, nonce);
@@ -474,67 +463,44 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
         };
 
         /**
-         * Get all stylesheets from supplied string and run them all.
-         * @param str
+         * Add the stylesheets of an already parsed element to the head, skipping those already loaded.
+         * Only link elements count: link markup within attribute values or text is not a stylesheet.
+         * @param root the parsed element
          * @ignore
          */
-        const runStylesheets = function runStylesheets(str) {
-            // Regex to find all links in a string
-            const findlinks = /<link[^>]*\/>/igm;
-            // Regex to find one link, to isolate its attributes [1]
-            const findlink = /<link([^>]*)\/>/im;
-            // Regex to find type attribute
-            const findtype = /type="([\S]*?)"/im;
-            const findhref = /href="([\S]*?)"/im;
-
+        const runStylesheets = function runStylesheets(root) {
             // the head of the document, note that document.head do not always work
             const head = getHead();
 
             let loadedStylesheetUrls = null;
-            let parserElement = null;
 
-            const initialnodes = str.match(findlinks);
-            while (!!initialnodes && initialnodes.length > 0) {
-                const linkStr = initialnodes.shift().match(findlink);
-                // check the type - skip if specified but not text/css
-                const type = linkStr[1].match(findtype);
-                if (!!type && type[1] !== "text/css") {
+            for (const link of root.getElementsByTagName("link")) {
+                // skip links without href, or with a type other than text/css
+                const type = link.getAttribute("type");
+                const url = link.getAttribute("href");
+                if ((!!type && type !== "text/css") || !url) {
                     continue;
                 }
-                const href = linkStr[1].match(findhref);
-                if (!!href && href[1]) {
-                    if (loadedStylesheetUrls === null) {
-                        const loadedLinks = document.getElementsByTagName("link");
-                        loadedStylesheetUrls = [];
+                if (loadedStylesheetUrls === null) {
+                    loadedStylesheetUrls = [];
 
-                        for ( const linkNode of loadedLinks ) {
-                            const linkNodeType = linkNode.getAttribute("type");
-                            if (!linkNodeType || linkNodeType === "text/css") {
-                                const url = linkNode.getAttribute("href");
-
-                                if (url) {
-                                    loadedStylesheetUrls.push(url);
-                                }
-                            }
+                    for (const loadedLink of document.getElementsByTagName("link")) {
+                        const loadedType = loadedLink.getAttribute("type");
+                        const loadedUrl = loadedLink.getAttribute("href");
+                        if ((!loadedType || loadedType === "text/css") && loadedUrl) {
+                            loadedStylesheetUrls.push(loadedUrl);
                         }
                     }
+                }
 
-                    const url = unescapeHTML(href[1]);
-
-                    if ( loadedStylesheetUrls && loadedStylesheetUrls.indexOf(url) < 0) {
-                        // create stylesheet node
-                        parserElement = parserElement !== null ? parserElement : document.createElement('div');
-                        parserElement.innerHTML = linkStr[0];
-                        const linkNode = parserElement.firstChild;
-                        linkNode.type = 'text/css';
-                        linkNode.rel = 'stylesheet';
-                        linkNode.href = url;
-                        head.appendChild(linkNode); // add it to end of the head (and don't remove it)
-                    }
+                if (loadedStylesheetUrls.indexOf(url) < 0) {
+                    // create stylesheet node
+                    const linkNode = link.cloneNode(false);
+                    linkNode.type = 'text/css';
+                    linkNode.rel = 'stylesheet';
+                    head.appendChild(linkNode); // add it to end of the head (and don't remove it)
                 }
             }
-
-            deleteNode(parserElement);
         };
 
         /**
@@ -555,21 +521,11 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
                 temp.id = element.id;
             }
 
-            if (isAutoExec()) {
-                temp.innerHTML = src;
-                cloneAttributes(temp, element);
-                replaceNode(temp, element);
-            }
-            else {
-                // Get scripts from text
-                const scripts = getScripts(src);
-                // Remove scripts from text
-                src = removeScripts(src);
-                temp.innerHTML = src;
-                cloneAttributes(temp, element);
-                replaceNode(temp, element);
-                runScripts(scripts);
-            }
+            temp.innerHTML = src;
+            const scripts = isAutoExec() ? [] : extractScripts(temp);
+            cloneAttributes(temp, element);
+            replaceNode(temp, element);
+            runScripts(scripts);
 
         };
 
@@ -761,6 +717,10 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
 
             for (const propertyName of propertyNames) {
                 const attributeName = propertyToAttribute(propertyName);
+                if (!source.hasAttribute(attributeName)) {
+                    target.removeAttribute(attributeName);
+                    continue;
+                }
                 const sourceValue = isXML ? source.getAttribute(attributeName) : source[propertyName];
                 if (isNotNull(sourceValue)) target[propertyName] = sourceValue;
             }
@@ -835,37 +795,11 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
                 }
             }
 
-            // copy source html to target node
-            origElement.innerHTML = newElement.innerHTML;
+            // move source nodes to target node
+            copyChildNodes(newElement, origElement);
 
             // delete source node
             deleteNode(newElement);
-        };
-
-        /**
-         * Create a new document, then select the body element within it
-         * @param docStr Stringified version of document to create
-         * @return element the body element
-         * @ignore
-         */
-        const getBodyElement = function getBodyElement(docStr) {
-
-            const doc = (new DOMParser()).parseFromString(docStr, "text/xml")
-
-            // if there is an error
-            const parsedError = getParseErrorText(doc);
-            if (parsedError !== PARSED_OK) {
-                throw new Error(parsedError);
-            }
-
-            // doc.body do not work in this situation
-            const body = doc.getElementsByTagName("body")[0];
-
-            if (!body) {
-                throw new Error("Can't find body tag in returned document.");
-            }
-
-            return body;
         };
 
         // --- Faces Ajax response DOM operation algorithms ----------------------------------------------------------------------------------------
@@ -970,9 +904,9 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
             if (id === "jakarta.faces.ViewHead") {
                 throw new Error("jakarta.faces.ViewHead not supported - browsers cannot reliably replace the head's contents");
             } else if (id === "jakarta.faces.Resource") {
-                runStylesheets(src);
-                scripts = getScripts(src);
-                runScripts(scripts);
+                const resources = parseHTML(src);
+                runStylesheets(resources);
+                runScripts(extractScripts(resources));
             } else {
                 const element = getElemById(id);
 
@@ -992,38 +926,21 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
                     // because this is not necessarily correctly specified during the request.
                     context.render = "@all";
 
-                    const bodyStartEx = new RegExp("< *body[^>]*>", "gi");
-                    const bodyEndEx = new RegExp("< */ *body[^>]*>", "gi");
-
                     // document.body is not working as expected
                     const docBody = document.getElementsByTagName('body')[0];
-                    const bodyStart = bodyStartEx.exec(src);
 
                     // replace body tag
-                    if (bodyStart !== null) {
-                        // First, try with XML manipulation
-                        try {
-                            runStylesheets(src);
-                            // Get scripts from text
-                            scripts = getScripts(src);
-                            // Remove scripts from text
-                            const newSrc = removeScripts(src);
-                            elementReplace(getBodyElement(newSrc), docBody);
-                            runScripts(scripts);
-                        } catch (e) {
-                            // OK, replacing the body didn't work with XML - fall back to quirks mode insert
-                            let srcBody, bodyEnd;
-                            // if src contains </body>
-                            bodyEnd = bodyEndEx.exec(src);
-                            if (bodyEnd !== null) {
-                                srcBody = src.substring(bodyStartEx.lastIndex, bodyEnd.index);
-                            } else { // can't find the </body> tag, punt
-                                srcBody = src.substring(bodyStartEx.lastIndex);
-                            }
-                            // replace body contents with innerHTML - note, script handling happens within function
-                            elementReplaceStr(docBody, "body", srcBody);
+                    if (/< *body[^>]*>/i.test(src)) {
+                        const newHtml = document.createElement("html");
+                        newHtml.innerHTML = src;
+                        const newBody = newHtml.getElementsByTagName("body")[0];
+                        if (!newBody) {
+                            throw new Error("Can't find body tag in returned document.");
                         }
-
+                        runStylesheets(newHtml);
+                        scripts = extractScripts(newHtml);
+                        elementReplace(newBody, docBody);
+                        runScripts(scripts);
                     }
                     // replace body contents with innerHTML - note, script handling happens within function
                     else {
@@ -1035,23 +952,17 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
                     }
 
                     // Trim space padding before assigning to innerHTML
-                    let html = src.trim();
-                    let newElementContainer = document.createElement('div');
+                    const html = src.trim();
+                    let newElementContainer;
 
                     const tag = element.nodeName.toLowerCase();
                     const isTableInnerElement = TABLE_INNER_TAGS.includes(tag);
 
                     if (isTableInnerElement) {
-                        if (isAutoExec()) {
-                            // enclose new html inside a table
-                            newElementContainer.innerHTML = '<table>' + html + '</table>';
-                        } else {
-                            // Get the scripts from the html
-                            scripts = getScripts(html);
-                            // Remove scripts from html
-                            html = removeScripts(html);
-                            // enclose new html inside a table
-                            newElementContainer.innerHTML = '<table>' + html + '</table>';
+                        // enclose new html inside a table
+                        newElementContainer = parseHTML('<table>' + html + '</table>');
+                        if (!isAutoExec()) {
+                            scripts = extractScripts(newElementContainer);
                         }
                         newElement = newElementContainer.firstChild;
                         //some browsers will also create intermediary elements such as table>tbody>tr>td
@@ -1066,22 +977,15 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
                         // special case handling for 'input' elements
                         // in order to not lose focus when updating,
                         // input elements need to be added in place.
-                        newElementContainer = document.createElement('div');
-                        newElementContainer.innerHTML = html;
+                        newElementContainer = parseHTML(html);
                         newElement = newElementContainer.firstChild;
 
                         cloneAttributes(element, newElement);
                         deleteNode(newElementContainer);
                     } else if (html.length > 0) {
-                        if (isAutoExec()) {
-                            // Create html
-                            newElementContainer.innerHTML = html;
-                        } else {
-                            // Get the scripts from the text
-                            scripts = getScripts(html);
-                            // Remove scripts from text
-                            html = removeScripts(html);
-                            newElementContainer.innerHTML = html;
+                        newElementContainer = parseHTML(html);
+                        if (!isAutoExec()) {
+                            scripts = extractScripts(newElementContainer);
                         }
                         replaceNode(newElementContainer.firstChild, element);
                         deleteNode(newElementContainer);
@@ -1109,24 +1013,19 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
 
             let target = getElemById(element.firstChild.getAttribute('id'));
             const parent = target.parentNode;
-            let html = element.firstChild.firstChild.nodeValue;
+            const html = element.firstChild.textContent;
 
             // todo: check if is it possible to use the TABLE_ELEMENTS array and remove the RegExp
             const tablePattern = new RegExp("<\\s*(td|th|tr|tbody|thead|tfoot)", "i");
             const isInTable = tablePattern.test(html);
 
+            const tempElement = parseHTML(isInTable ? '<table>' + html + '</table>' : html);
             if (!isAutoExec())  {
-                // Get the scripts from the text
-                const scripts = getScripts(html);
-                // Remove scripts from text
-                html = removeScripts(html);
                 // execute scripts
-                runScripts(scripts);
+                runScripts(extractScripts(tempElement));
             }
-            const tempElement = document.createElement('div');
             let newElement;
             if (isInTable)  {
-                tempElement.innerHTML = '<table>' + html + '</table>';
                 newElement = tempElement.firstChild;
                 //some browsers will also create intermediary elements such as table>tbody>tr>td
                 //test for presence of id on the new element since we do not have it directly
@@ -1134,7 +1033,6 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
                     newElement = newElement.firstChild;
                 }
             } else {
-                tempElement.innerHTML = html;
                 newElement = tempElement.firstChild;
             }
 
@@ -1199,8 +1097,13 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
         const doEval = function doEval(element) {
             (() => { //
                 const script = element ? element.textContent : undefined;
-                if (script) runScripts([[null, '', script]]);
-                else console.warn('called doEval with no source code');
+                if (script) {
+                    const scriptElement = document.createElement('script');
+                    scriptElement.text = script;
+                    runScripts([scriptElement]);
+                } else {
+                    console.warn('called doEval with no source code');
+                }
             })();
         };
 
@@ -1594,15 +1497,6 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
             for (const listener of eventListeners) {
                 listener.call(null, data);
             }
-        };
-
-        const unescapeHTML = function unescapeHTML(escapedHTML) {
-            return escapedHTML
-                .replace(/&apos;/g, "'")
-                .replace(/&quot;/g, '"')
-                .replace(/&gt;/g, '>')
-                .replace(/&lt;/g, '<')
-                .replace(/&amp;/g, '&');
         };
 
         // Use module pattern to return the functions we actually expose
@@ -2474,7 +2368,7 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
                     element = responseType.firstChild.nextSibling;
                     if (element.nodeName === "error-message") {
                         if (null != element.firstChild) {
-                            errorMessage = element.firstChild.nodeValue;
+                            errorMessage = element.textContent;
                         }
                     }
                     sendError(request, context, "serverError", null, errorName, errorMessage);
@@ -2484,7 +2378,14 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
 
 
                 if (responseType.nodeName === "redirect") {
-                    window.location = responseType.getAttribute("url");
+                    const redirectUrl = responseType.getAttribute("url");
+                    const redirectLink = document.createElement("a");
+                    redirectLink.href = redirectUrl;
+                    if (redirectLink.protocol === "javascript:") {
+                        sendError(request, context, "malformedXML", "Redirect to a javascript URL is not allowed.");
+                        return;
+                    }
+                    window.location = redirectUrl;
                     return;
                 }
 
@@ -2831,7 +2732,7 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
 
         // Private static fields ------------------------------------------------------------------------------------------
 
-        const sockets = {};
+        const sockets = Object.create(null);
         const self = {};
 
         // Private constructor functions ----------------------------------------------------------------------------------
@@ -2880,7 +2781,7 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
                 socket.onmessage = function(event) {
                     const message = JSON.parse(event.data).data;
                     onmessage(message, channel, event);
-                    const functions = behaviors[message];
+                    const functions = Object.prototype.hasOwnProperty.call(behaviors, message) ? behaviors[message] : null;
 
                     if (functions && functions.length) {
                         for (let i = 0; i < functions.length; i++) {

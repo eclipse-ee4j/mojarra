@@ -20,7 +20,6 @@ import static com.sun.faces.RIConstants.DYNAMIC_COMPONENT;
 import static com.sun.faces.RIConstants.EMPTY_STRING;
 import static com.sun.faces.RIConstants.VIEW_REBUILT_AT_RENDER;
 import static com.sun.faces.RIConstants.FACELETS_ENCODING_KEY;
-import static com.sun.faces.RIConstants.FLOW_DEFINITION_ID_SUFFIX;
 import static com.sun.faces.config.WebConfiguration.WebContextInitParameter.FaceletsBufferSize;
 import static com.sun.faces.config.WebConfiguration.WebContextInitParameter.FaceletsViewMappings;
 import static com.sun.faces.config.WebConfiguration.WebContextInitParameter.StateSavingMethod;
@@ -987,8 +986,8 @@ public class FaceletViewHandlingStrategy extends ViewHandlingStrategy {
         // See also ViewHandler#apply().
         String defaultContentType = (String) context.getAttributes().get("facelets.ContentType");
 
-        // Get the <f:view encoding> or otherwise Facelets default encoding of UTF-8 as default encoding.
-        // See also SAXCompiler#doCompile() and EncodingHandler#apply().
+        // Get the <f:view encoding>, else the request character encoding, else UTF-8, as default encoding.
+        // See also ViewHandler#apply() and EncodingHandler#apply().
         String defaultEncoding = (String) context.getAttributes().get(FACELETS_ENCODING_KEY);
 
         // Create a dummy ResponseWriter with a bogus writer, so we can figure out what
@@ -1174,10 +1173,6 @@ public class FaceletViewHandlingStrategy extends ViewHandlingStrategy {
     }
 
     private boolean handlesByPrefixOrSuffix(String viewId) {
-        if (viewId.endsWith(FLOW_DEFINITION_ID_SUFFIX)) {
-            return true;
-        }
-
         if (getMatchedFaceletResourceSuffix(viewId) != null) {
             return true;
         }
@@ -1995,7 +1990,7 @@ public class FaceletViewHandlingStrategy extends ViewHandlingStrategy {
     }
 
     private String toImplicitOutcome(String viewId) {
-        String suffix = getConfiguredSuffix(viewId);
+        String suffix = getMatchedFaceletResourceSuffix(viewId);
         if (suffix != null) {
             return viewId.substring(0, viewId.lastIndexOf(suffix));
         }
@@ -2009,19 +2004,6 @@ public class FaceletViewHandlingStrategy extends ViewHandlingStrategy {
         // handlesViewId() should already have been called before that
         // and then either suffix or prefix would have matched.
         return viewId;
-    }
-
-    private String getConfiguredSuffix(String viewId) {
-        if (viewId != null) {
-
-            if (viewId.endsWith(FLOW_DEFINITION_ID_SUFFIX)) {
-                return FLOW_DEFINITION_ID_SUFFIX;
-            }
-
-            return getMatchedFaceletResourceSuffix(viewId);
-        }
-
-        return null;
     }
 
     private String getConfiguredPrefix(String viewId) {

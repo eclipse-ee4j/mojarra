@@ -20,6 +20,7 @@ import static jakarta.faces.push.PushContext.URI_PREFIX;
 import static jakarta.websocket.CloseReason.CloseCodes.GOING_AWAY;
 import static jakarta.websocket.CloseReason.CloseCodes.VIOLATED_POLICY;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -100,8 +101,10 @@ public class WebsocketEndpoint extends Endpoint {
 
     /**
      * Remove given web socket session from the {@link WebsocketSessionManager}. If there is any exception from onError
-     * which was not caused by GOING_AWAY, then log it. Tomcat &lt;= 8.0.30 is known to throw an unnecessary exception when
-     * client abruptly disconnects, see also <a href="https://bz.apache.org/bugzilla/show_bug.cgi?id=57489">issue 57489</a>.
+     * which was not caused by GOING_AWAY, then log it: an {@link EOFException}, which is how the container reports a
+     * client which abruptly disconnected, at FINE and any other exception at SEVERE. Tomcat &lt;= 8.0.30 is known to
+     * throw an unnecessary exception when client abruptly disconnects, see also
+     * <a href="https://bz.apache.org/bugzilla/show_bug.cgi?id=57489">issue 57489</a>.
      *
      * @param session The closed web socket session.
      * @param reason The close reason.
@@ -114,7 +117,7 @@ public class WebsocketEndpoint extends Endpoint {
         Throwable throwable = (Throwable) session.getUserProperties().remove(Throwable.class.getName());
 
         if (throwable != null && reason.getCloseCode() != GOING_AWAY) {
-            logger.log(Level.SEVERE, ERROR_EXCEPTION, throwable);
+            logger.log(throwable instanceof EOFException ? Level.FINE : Level.SEVERE, ERROR_EXCEPTION, throwable);
         }
     }
 

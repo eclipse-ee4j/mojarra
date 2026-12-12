@@ -82,7 +82,7 @@ class UrlBuilder {
         if (name == null) {
             throw new IllegalArgumentException("Parameter name cannot be empty");
         }
-        addValuesToParameter(name, values, true);
+        addValuesToParameter(encode(name), values, true);
 
         return this;
     }
@@ -94,7 +94,7 @@ class UrlBuilder {
                 if (paramName == null) {
                     throw new IllegalArgumentException("Parameter name cannot be empty");
                 }
-                addValuesToParameter(paramName, entry.getValue(), true);
+                addValuesToParameter(encode(paramName), entry.getValue(), true);
             }
         }
 
@@ -234,7 +234,7 @@ class UrlBuilder {
         if (valuesRef != null) {
             for (String string : valuesRef) {
                 if (string != null) {
-                    values.add(encoding != null ? URLEncoder.encode(string, encoding) : string);
+                    values.add(encode(string));
                 }
             }
         }
@@ -268,7 +268,7 @@ class UrlBuilder {
      */
     static void appendClientWindow(FacesContext context, StringBuilder url, boolean hasQueryString, Charset encoding) {
         ClientWindow cw = context.getExternalContext().getClientWindow();
-        if (cw == null || !cw.isClientWindowRenderModeEnabled(context) || url.indexOf(ResponseStateManager.CLIENT_WINDOW_URL_PARAM) != -1) {
+        if (cw == null || !cw.isClientWindowRenderModeEnabled(context) || hasQueryParameter(url, ResponseStateManager.CLIENT_WINDOW_URL_PARAM)) {
             return;
         }
 
@@ -285,7 +285,30 @@ class UrlBuilder {
         }
     }
 
+    private static boolean hasQueryParameter(StringBuilder url, String name) {
+        int query = url.indexOf(String.valueOf(QUERY_STRING_SEPARATOR));
+        if (query == -1) {
+            return false;
+        }
+
+        int fragment = url.indexOf(String.valueOf(FRAGMENT_SEPARATOR), query);
+        int end = fragment == -1 ? url.length() : fragment;
+        String key = name + PARAMETER_NAME_VALUE_SEPARATOR;
+        for (int i = url.indexOf(key, query); i != -1 && i < end; i = url.indexOf(key, i + 1)) {
+            char previous = url.charAt(i - 1);
+            if (previous == QUERY_STRING_SEPARATOR || previous == PARAMETER_PAIR_SEPARATOR) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // --------------------------------------------------------- Private Methods
+
+    private String encode(String string) {
+        return encoding != null ? URLEncoder.encode(string, encoding) : string;
+    }
 
     private static void appendParameter(StringBuilder url, String name, String value, Charset charset) {
         url.append(URLEncoder.encode(name, charset)).append(PARAMETER_NAME_VALUE_SEPARATOR).append(URLEncoder.encode(String.valueOf(value), charset));

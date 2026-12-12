@@ -30,6 +30,12 @@ import jakarta.faces.render.ResponseStateManager;
 
 public class ClientWindowImpl extends ClientWindow {
 
+    /**
+     * The maximum length of a client window id taken from the request. An id created by {@code calculateClientWindow} is
+     * at most 47 characters: a UUID, the separator character and a counter.
+     */
+    static final int MAX_REQUEST_ID_LENGTH = 64;
+
     String id;
 
     public ClientWindowImpl() {
@@ -51,7 +57,7 @@ public class ClientWindowImpl extends ClientWindow {
         if (requestParamMap.containsKey(paramName)) {
             id = requestParamMap.get(paramName);
         }
-        if (null == id) {
+        if (null == id || id.length() > MAX_REQUEST_ID_LENGTH) {
             id = calculateClientWindow(context);
         }
     }

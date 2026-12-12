@@ -591,7 +591,7 @@ public abstract class HtmlBasicRenderer extends Renderer {
         String id;
         return null != (id = component.getId()) && (!id.startsWith(UIViewRoot.UNIQUE_ID_PREFIX)
                 || component instanceof UICommand
-                || component instanceof ClientBehaviorHolder && !((ClientBehaviorHolder) component).getClientBehaviors().isEmpty());
+                || hasClientBehaviors(component));
     }
 
     protected String writeIdAttributeIfNecessary(FacesContext context, ResponseWriter writer, UIComponent component) {
@@ -658,16 +658,20 @@ public abstract class HtmlBasicRenderer extends Renderer {
 
     /**
      * Whether the component is disabled or read-only (and therefore should not decode). {@code disabled}/{@code
-     * readonly} only exist on editable inputs ({@link UIInput}, which includes the selects) and commands
-     * ({@link UICommand}); for anything else (outputs, panels) the reflective attributes-map read would always miss,
-     * so it is skipped. Renderers bound to a concrete input/command type override this to read the typed getters
-     * directly, avoiding the reflective lookup entirely (mirrors the typed-getter encode path from PR #5796).
+     * readonly} are properties of editable inputs ({@link UIInput}, which includes the selects) and commands
+     * ({@link UICommand}). Any other component (outputs, panels) can still carry them as plain attributes, which matter
+     * only when the component has client behaviors to decode; without those, the reflective attributes-map read is
+     * skipped. Renderers bound to a concrete input/command type override this to read the typed getters directly.
      */
     protected boolean isDisabledOrReadonly(UIComponent component) {
-        if (component instanceof UIInput || component instanceof UICommand) {
+        if (component instanceof UIInput || component instanceof UICommand || hasClientBehaviors(component)) {
             return componentIsDisabledOrReadonly(component);
         }
         return false;
+    }
+
+    private static boolean hasClientBehaviors(UIComponent component) {
+        return component instanceof ClientBehaviorHolder && !((ClientBehaviorHolder) component).getClientBehaviors().isEmpty();
     }
 
     protected boolean shouldEncodeChildren(UIComponent component) {

@@ -142,14 +142,20 @@ public class FlowCDIContext implements Context, Serializable {
                     throw new IllegalStateException("Unable to obtain current ClientWindow.  Is the ClientWindow feature enabled?");
                 }
 
-                final String clientWindow = flow.getClientWindowFlowId(curWindow);
-
-                flowBeansForClientWindowKey = clientWindow + ":" + flowDepth + "_beans";
-                creationalForClientWindowKey = clientWindow + ":" + flowDepth + "_creational";
-
+                generateKeys(flow.getClientWindowFlowId(curWindow), flowDepth);
             } else {
                 flowBeansForClientWindowKey = creationalForClientWindowKey = null;
             }
+        }
+
+        private FlowScopeMapHelper(FacesContext facesContext, ClientWindow clientWindow, Flow flow, int flowDepth) {
+            sessionMap = facesContext.getExternalContext().getSessionMap();
+            generateKeys(flow.getClientWindowFlowId(clientWindow), flowDepth);
+        }
+
+        private void generateKeys(String clientWindowFlowId, int flowDepth) {
+            flowBeansForClientWindowKey = clientWindowFlowId + ":" + flowDepth + "_beans";
+            creationalForClientWindowKey = clientWindowFlowId + ":" + flowDepth + "_creational";
         }
 
         private void createMaps() {
@@ -197,6 +203,43 @@ public class FlowCDIContext implements Context, Serializable {
             return result;
         }
 
+        @SuppressWarnings("unchecked")
+        private Map<String, Object> findFlowScopedBeanMap() {
+            return isFlowExists() ? (Map<String, Object>) sessionMap.get(flowBeansForClientWindowKey) : null;
+        }
+
+        @SuppressWarnings("unchecked")
+        private Map<String, CreationalContext<?>> findFlowScopedCreationalMap() {
+            return isFlowExists() ? (Map<String, CreationalContext<?>>) sessionMap.get(creationalForClientWindowKey) : null;
+        }
+
+        private void removeMaps() {
+            if (!isFlowExists()) {
+                return;
+            }
+
+            sessionMap.remove(flowBeansForClientWindowKey);
+            sessionMap.remove(creationalForClientWindowKey);
+            removeFromList(PER_SESSION_BEAN_MAP_LIST, flowBeansForClientWindowKey);
+            removeFromList(PER_SESSION_CREATIONAL_LIST, creationalForClientWindowKey);
+        }
+
+        @SuppressWarnings("unchecked")
+        private void removeFromList(String listKey, String key) {
+            List<String> list = (List<String>) sessionMap.get(listKey);
+            if (list == null) {
+                return;
+            }
+
+            boolean removed;
+            synchronized (list) {
+                removed = list.removeIf(key::equals);
+            }
+            if (removed) {
+                sessionMap.put(listKey, list);
+            }
+        }
+
         private void updateSession() {
             if (flowBeansForClientWindowKey == null && creationalForClientWindowKey == null) {
                 return;
@@ -225,7 +268,9 @@ public class FlowCDIContext implements Context, Serializable {
             sessionMap.put(PER_SESSION_BEAN_MAP_LIST, beanMapList);
         }
 
-        beanMapList.add(flowBeansForClientWindow);
+        synchronized (beanMapList) {
+            beanMapList.add(flowBeansForClientWindow);
+        }
     }
 
     private static void ensureCreationalCleanupOnSessionDestroyed(Map<String, Object> sessionMap, String creationalForClientWindow) {
@@ -236,7 +281,9 @@ public class FlowCDIContext implements Context, Serializable {
             sessionMap.put(PER_SESSION_CREATIONAL_LIST, beanMapList);
         }
 
-        beanMapList.add(creationalForClientWindow);
+        synchronized (beanMapList) {
+            beanMapList.add(creationalForClientWindow);
+        }
     }
 
     private final void assertNotReleased() {
@@ -270,8 +317,10 @@ public class FlowCDIContext implements Context, Serializable {
         if (beanMapList != null) {
             for (String beanMapName : beanMapList) {
                 Map<Contextual<?>, Object> beanMap = (Map<Contextual<?>, Object>) session.getAttribute(beanMapName);
-                beanMap.clear();
-                session.removeAttribute(beanMapName);
+                if (beanMap != null) {
+                    beanMap.clear();
+                    session.removeAttribute(beanMapName);
+                }
             }
             session.removeAttribute(PER_SESSION_BEAN_MAP_LIST);
             beanMapList.clear();
@@ -281,8 +330,10 @@ public class FlowCDIContext implements Context, Serializable {
         if (creationalList != null) {
             for (String creationalName : creationalList) {
                 Map<Contextual<?>, CreationalContext<?>> creationalMap = (Map<Contextual<?>, CreationalContext<?>>) session.getAttribute(creationalName);
-                creationalMap.clear();
-                session.removeAttribute(creationalName);
+                if (creationalMap != null) {
+                    creationalMap.clear();
+                    session.removeAttribute(creationalName);
+                }
             }
             session.removeAttribute(PER_SESSION_CREATIONAL_LIST);
             creationalList.clear();
@@ -312,12 +363,33 @@ public class FlowCDIContext implements Context, Serializable {
 
     static void flowExited(Flow currentFlow, int depth) {
         FacesContext facesContext = FacesContext.getCurrentInstance();
-        FlowScopeMapHelper mapHelper = new FlowScopeMapHelper(facesContext, currentFlow, depth);
-        Map<String, Object> flowScopedBeanMap = mapHelper.getFlowScopedBeanMapForCurrentFlow();
-        Map<String, CreationalContext<?>> creationalMap = mapHelper.getFlowScopedCreationalMapForCurrentFlow();
+        destroyFlowScope(facesContext, new FlowScopeMapHelper(facesContext, currentFlow, depth), currentFlow);
+    }
 
+    /**
+     * Destroys the flow scope of the given flow at the given depth of the flow stack of the given client window, which
+     * is not the current one.
+     */
+    static void flowEvicted(FacesContext facesContext, String clientWindowId, Flow flow, int depth) {
+        destroyFlowScope(facesContext, new FlowScopeMapHelper(facesContext, new EvictedClientWindow(clientWindowId), flow, depth), flow);
+    }
+
+    private static void destroyFlowScope(FacesContext facesContext, FlowScopeMapHelper mapHelper, Flow flow) {
         BeanManager beanManager = getCdiBeanManager(facesContext);
 
+        Map<String, Object> flowScopedBeanMap = mapHelper.findFlowScopedBeanMap();
+        Map<String, CreationalContext<?>> creationalMap = mapHelper.findFlowScopedCreationalMap();
+
+        if (flowScopedBeanMap != null && creationalMap != null) {
+            destroyBeans(beanManager, flowScopedBeanMap, creationalMap);
+        }
+
+        mapHelper.removeMaps();
+
+        getBeanReference(beanManager, FlowCDIEventFireHelperImpl.class).fireDestroyedEvent(flow);
+    }
+
+    private static void destroyBeans(BeanManager beanManager, Map<String, Object> flowScopedBeanMap, Map<String, CreationalContext<?>> creationalMap) {
         for (Entry<String, Object> entry : flowScopedBeanMap.entrySet()) {
             String passivationCapableId = entry.getKey();
             if (FLOW_SCOPE_MAP_KEY.equals(passivationCapableId)) {
@@ -332,8 +404,33 @@ public class FlowCDIContext implements Context, Serializable {
 
         flowScopedBeanMap.clear();
         creationalMap.clear();
-        mapHelper.updateSession();
-        getBeanReference(beanManager, FlowCDIEventFireHelperImpl.class).fireDestroyedEvent(currentFlow);
+    }
+
+    /**
+     * The client window of a flow stack which lost its room in the session, for the keys of its flow scopes.
+     */
+    private static final class EvictedClientWindow extends ClientWindow {
+
+        private final String id;
+
+        EvictedClientWindow(String id) {
+            this.id = id;
+        }
+
+        @Override
+        public String getId() {
+            return id;
+        }
+
+        @Override
+        public Map<String, String> getQueryURLParameters(FacesContext context) {
+            return Collections.emptyMap();
+        }
+
+        @Override
+        public void decode(FacesContext context) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     static void flowEntered() {

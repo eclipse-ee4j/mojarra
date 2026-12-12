@@ -36,6 +36,7 @@ import static java.util.Collections.emptyList;
 import static java.util.logging.Level.FINE;
 import static java.util.logging.Level.FINEST;
 import static java.util.logging.Level.SEVERE;
+import static jakarta.servlet.http.HttpServletResponse.SC_NOT_FOUND;
 
 import java.io.EOFException;
 import java.io.IOException;
@@ -1019,6 +1020,29 @@ public class Util {
     }
 
     /**
+     * @param name the name to check
+     * @return <code>true</code> if the given name is a Java identifier
+     */
+    public static boolean isIdentifier(CharSequence name) {
+        String id = name.toString();
+
+        if (id.length() == 0) {
+            return false;
+        }
+        int cp = id.codePointAt(0);
+        if (!Character.isJavaIdentifierStart(cp)) {
+            return false;
+        }
+        for (int i = Character.charCount(cp); i < id.length(); i += Character.charCount(cp)) {
+            cp = id.codePointAt(i);
+            if (!Character.isJavaIdentifierPart(cp)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * <p>
      * Splits the given string around occurrences of the given delimiter character. Unlike
      * {@link String#split(String)} the delimiter is a character rather than a regular expression, so nothing is
@@ -1734,8 +1758,8 @@ public class Util {
             }
         }
 
-        // 2. If none found then get it from context (this is usually set during compile/buildtime based on request character encoding).
-        //    See also SAXCompiler#doCompile() and EncodingHandler#apply().
+        // 2. If none found then get it from context (this is set while building the view: the <f:view encoding>, else the request character encoding).
+        //    See also ViewHandler#apply() and EncodingHandler#apply().
         String encoding = (String) context.getAttributes().get(FACELETS_ENCODING_KEY);
 
         if (encoding != null && LOGGER.isLoggable(FINEST)) {
@@ -1793,6 +1817,20 @@ public class Util {
      */
     public static String urlDecode(String string, String encoding) {
         return URLDecoder.decode(string, Charset.forName(encoding));
+    }
+
+    /**
+     * Answers the current request with 404 Not Found and completes the response.
+     *
+     * @param context the involved faces context
+     */
+    public static void sendNotFound(FacesContext context) {
+        try {
+            context.getExternalContext().responseSendError(SC_NOT_FOUND, null);
+        } catch (IOException e) {
+            throw new FacesException(e);
+        }
+        context.responseComplete();
     }
 
     public static boolean isConnectionAbort(IOException ioe) {

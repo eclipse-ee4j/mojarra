@@ -89,17 +89,18 @@ public class ResourceCache {
      * Add the {@link ResourceInfo} to the internal cache.
      *
      * @param info resource metadata
-     *
+     * @param localePrefix the locale prefix the resource was requested with, which may differ from the one it was found
+     * with
      * @param contracts the contracts
      * @return previous value associated with specified key, or null if there was no mapping for key
      */
-    public ResourceInfo add(ResourceInfo info, List<String> contracts) {
+    public ResourceInfo add(ResourceInfo info, String localePrefix, List<String> contracts) {
         notNull("info", info);
 
         if (LOGGER.isLoggable(FINE)) {
             LOGGER.log(FINE, "Caching ResourceInfo: {0}", info.toString());
         }
-        ResourceInfoCheckPeriodProxy proxy = resourceCache.putIfAbsent(info.name, info.libraryName, info.localePrefix, new ArrayList<>(contracts),
+        ResourceInfoCheckPeriodProxy proxy = resourceCache.putIfAbsent(info.name, info.libraryName, localePrefix, new ArrayList<>(contracts),
                 new ResourceInfoCheckPeriodProxy(info, checkPeriod));
         return proxy != null ? proxy.getResourceInfo() : null;
 

@@ -166,10 +166,12 @@ public class AjaxExceptionHandlerImpl extends ExceptionHandlerWrapper {
             extContext.addResponseHeader("Cache-Control", "no-cache");
             PartialResponseWriter writer = context.getPartialViewContext().getPartialResponseWriter();
 
+            boolean production = context.isProjectStage(ProjectStage.Production);
+            Class<?> errorClass = production && !(t instanceof FacesException) ? FacesException.class : t.getClass();
             writer.startDocument();
-            writer.startError(t.getClass().toString());
+            writer.startError(errorClass.toString());
             String msg;
-            if (context.isProjectStage(ProjectStage.Production)) {
+            if (production) {
                 msg = "See your server log for more information";
             } else {
                 if (t.getCause() != null) {

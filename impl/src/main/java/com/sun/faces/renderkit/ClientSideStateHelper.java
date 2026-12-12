@@ -217,7 +217,12 @@ public class ClientSideStateHelper extends StateHelper {
         ObjectInputStream ois = null;
         InputStream bis = null;
         try {
-            byte[] bytes = Base64.getDecoder().decode(stateString);
+            byte[] bytes;
+            try {
+                bytes = Base64.getDecoder().decode(stateString);
+            } catch (IllegalArgumentException e) {
+                return null;
+            }
 
             if (guard != null) {
                 bytes = guard.decrypt(ctx, bytes);
@@ -437,8 +442,8 @@ public class ClientSideStateHelper extends StateHelper {
      */
     protected void init() {
 
-        if (webConfig.canProcessJndiEntries() && !isClientStateEncryptionDisabled()) {
-            guard = new ByteArrayGuard();
+        if (!isClientStateEncryptionDisabled()) {
+            guard = ByteArrayGuard.getInstance(FacesContext.getCurrentInstance().getExternalContext());
         } else {
             if (LOGGER.isLoggable(Level.FINE)) {
                 LOGGER.log(Level.FINE, "faces.config.webconfig.enventry.clientencrypt");

@@ -17,6 +17,8 @@
 package com.sun.faces.context;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -25,6 +27,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.io.StringWriter;
+import java.sql.SQLSyntaxErrorException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Handler;
@@ -32,6 +36,7 @@ import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
+import com.sun.faces.renderkit.html_basic.HtmlResponseWriter;
 import com.sun.faces.util.FacesLogger;
 
 import org.junit.jupiter.api.AfterEach;
@@ -39,6 +44,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import jakarta.faces.FacesException;
+import jakarta.faces.application.ProjectStage;
+import jakarta.faces.application.ViewExpiredException;
 import jakarta.faces.context.ExceptionHandler;
 import jakarta.faces.context.ExternalContext;
 import jakarta.faces.context.FacesContext;
@@ -50,8 +57,15 @@ import jakarta.faces.event.ExceptionQueuedEventContext;
 /**
  * An exception during an ajax request is always logged with its own stack trace. An {@code <error>} partial response
  * is written only while the response is not yet committed, since a committed response can no longer be reset.
+ * <p>
+ * The error name of an ajax error response is the class of the root cause, so that client code can tell for example a
+ * {@link ViewExpiredException} apart. In the Production project stage, a root cause which is not a
+ * {@link FacesException} is named as {@link FacesException}, so that the response does not reveal which libraries
+ * the application uses.
  */
 class AjaxExceptionHandlerImplTest {
+
+    private static final String ROOT_CAUSE_MESSAGE = "table SECRET does not exist";
 
     private final Logger logger = FacesLogger.CONTEXT.getLogger();
     private final List<LogRecord> records = new ArrayList<>();
@@ -72,7 +86,9 @@ class AjaxExceptionHandlerImplTest {
 
     private FacesContext facesContext;
     private ExternalContext externalContext;
+    private PartialViewContext partialViewContext;
     private PartialResponseWriter writer;
+    private ExceptionHandler wrapped;
     private AjaxExceptionHandlerImpl handler;
 
     @BeforeEach
@@ -82,12 +98,12 @@ class AjaxExceptionHandlerImplTest {
         facesContext = mock(FacesContext.class);
         externalContext = mock(ExternalContext.class);
         writer = mock(PartialResponseWriter.class);
-        PartialViewContext partialViewContext = mock(PartialViewContext.class);
+        partialViewContext = mock(PartialViewContext.class);
         when(facesContext.getExternalContext()).thenReturn(externalContext);
         when(facesContext.getPartialViewContext()).thenReturn(partialViewContext);
         when(partialViewContext.getPartialResponseWriter()).thenReturn(writer);
 
-        ExceptionHandler wrapped = mock(ExceptionHandler.class);
+        wrapped = mock(ExceptionHandler.class);
         when(wrapped.getRootCause(any())).thenAnswer(invocation -> invocation.getArgument(0));
         handler = new AjaxExceptionHandlerImpl(wrapped);
     }
@@ -146,6 +162,40 @@ class AjaxExceptionHandlerImplTest {
 
         verify(facesContext, never()).responseComplete();
         assertEquals(List.of(original, writeFailure), loggedThrowables());
+    }
+
+    @Test
+    void productionStageNamesNonFacesExceptionAsFacesException() throws Exception {
+        String response = respond(ProjectStage.Production, new SQLSyntaxErrorException(ROOT_CAUSE_MESSAGE));
+
+        assertTrue(response.contains("<error-name>" + FacesException.class + "</error-name>"), response);
+        assertFalse(response.contains(SQLSyntaxErrorException.class.getName()), response);
+        assertFalse(response.contains(ROOT_CAUSE_MESSAGE), response);
+    }
+
+    @Test
+    void productionStageKeepsViewExpiredException() throws Exception {
+        String response = respond(ProjectStage.Production, new ViewExpiredException("/page.xhtml"));
+
+        assertTrue(response.contains("<error-name>" + ViewExpiredException.class + "</error-name>"), response);
+    }
+
+    @Test
+    void developmentStageNamesRootCause() throws Exception {
+        String response = respond(ProjectStage.Development, new SQLSyntaxErrorException(ROOT_CAUSE_MESSAGE));
+
+        assertTrue(response.contains("<error-name>" + SQLSyntaxErrorException.class + "</error-name>"), response);
+    }
+
+    private String respond(ProjectStage stage, Exception rootCause) {
+        StringWriter output = new StringWriter();
+        when(partialViewContext.getPartialResponseWriter())
+                .thenReturn(new PartialResponseWriter(new HtmlResponseWriter(output, "text/xml", "UTF-8", false, true, null, true)));
+        when(facesContext.isProjectStage(any())).thenAnswer(invocation -> invocation.getArgument(0) == stage);
+        when(wrapped.getRootCause(any())).thenReturn(rootCause);
+
+        queueAndHandle(new FacesException(rootCause));
+        return output.toString();
     }
 
     private void queueAndHandle(Throwable exception) {

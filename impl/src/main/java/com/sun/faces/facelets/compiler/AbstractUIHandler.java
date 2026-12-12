@@ -16,6 +16,7 @@
 
 package com.sun.faces.facelets.compiler;
 
+import com.sun.faces.facelets.el.ELText;
 import com.sun.faces.facelets.tag.faces.ComponentSupport;
 
 import jakarta.faces.component.UIComponent;
@@ -28,5 +29,12 @@ public abstract class AbstractUIHandler implements FaceletHandler, TextHandler {
     public void addComponent(FaceletContext ctx, UIComponent parent, UIComponent c) {
         ComponentSupport.addComponent(ctx, parent, c);
     }
+
+    /**
+     * Returns the text of this handler as parsed, with its expressions not yet bound to a build.
+     *
+     * @return the text of this handler as parsed
+     */
+    public abstract ELText getELText();
 
 }

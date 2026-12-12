@@ -294,6 +294,14 @@ class UrlBuilderTest {
     }
 
     @Test
+    void addParameters_namesAreEncoded() {
+        UrlBuilder builder = new UrlBuilder("https://example.com/page", UTF_8.name());
+        builder.addParameters("a&b c'", singletonList("1"));
+        builder.addParameters(parameters("d=e", "2"));
+        assertEquals("https://example.com/page?a%26b+c%27=1&d%3De=2", builder.createUrl());
+    }
+
+    @Test
     void addParameters_multipleValuesAreRepeated() {
         UrlBuilder builder = new UrlBuilder("https://example.com/page", UTF_8.name());
         builder.addParameters("foo", asList("bar", "baz"));
