@@ -233,6 +233,9 @@ public class ClasspathResourceHelper extends ResourceHelper {
                 }
 
                 localePrefix = null;
+                if (library != null) {
+                    library = library.withoutLocalePrefix();
+                }
             }
         }
 
@@ -292,8 +295,8 @@ public class ClasspathResourceHelper extends ResourceHelper {
             }
         }
         else if (root == null) {
-            String contractName = ctx.getExternalContext().getRequestParameterMap().get("con");
-            if (contractName != null && !contractName.isEmpty() && !ResourceManager.nameContainsForbiddenSequence(contractName)) {
+            String contractName = ResourceManager.getRequestedContract(ctx);
+            if (contractName != null) {
                 contracts = List.of(contractName);
             }
             else {

@@ -220,7 +220,13 @@ public class ClientSideStateHelper extends StateHelper {
         ObjectInputStream ois = null;
         InputStream bis = null;
         try {
-            byte[] bytes = Base64.getDecoder().decode(stateString);
+            byte[] bytes;
+            try {
+                bytes = Base64.getDecoder().decode(stateString);
+            }
+            catch (IllegalArgumentException e) {
+                return null;
+            }
 
             if (guard != null) {
                 bytes = guard.decrypt(ctx, bytes);
@@ -441,8 +447,8 @@ public class ClientSideStateHelper extends StateHelper {
     protected void init() {
         FacesContext context = FacesContext.getCurrentInstance();
 
-        if (Util.isJndiAvailable() && !MojarraContextParam.ENABLE_CLIENT_STATE_DEBUGGING.isEnabled(context)) {
-            guard = new ByteArrayGuard();
+        if (!MojarraContextParam.ENABLE_CLIENT_STATE_DEBUGGING.isEnabled(context)) {
+            guard = ByteArrayGuard.getInstance(context.getExternalContext());
         }
         else {
             if (LOGGER.isLoggable(Level.FINE)) {

@@ -81,10 +81,10 @@ public class CopierUtils {
     }
 
     private static boolean isCopierTypeSimpleName(String copierType) {
-        return isIdentifier(copierType) && !isKeyword(copierType);
+        return Util.isIdentifier(copierType) && !isKeyword(copierType);
     }
 
-    // maybe the following four methods should be moved in org.glassfish.mojarra.util
+    // maybe the following three methods should be moved in org.glassfish.mojarra.util
     private static boolean isEmpty(String string) {
         return string == null || string.isEmpty();
     }
@@ -93,26 +93,7 @@ public class CopierUtils {
         String id = name.toString();
 
         for (String s : Util.split(id, '.', -1)) {
-            if (!isIdentifier(s) || isKeyword(s)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static boolean isIdentifier(CharSequence name) {
-        String id = name.toString();
-
-        if (id.length() == 0) {
-            return false;
-        }
-        int cp = id.codePointAt(0);
-        if (!Character.isJavaIdentifierStart(cp)) {
-            return false;
-        }
-        for (int i = Character.charCount(cp); i < id.length(); i += Character.charCount(cp)) {
-            cp = id.codePointAt(i);
-            if (!Character.isJavaIdentifierPart(cp)) {
+            if (!Util.isIdentifier(s) || isKeyword(s)) {
                 return false;
             }
         }

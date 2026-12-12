@@ -31,8 +31,12 @@ import java.util.Map;
 import jakarta.faces.FactoryFinder;
 import jakarta.faces.application.Application;
 import jakarta.faces.application.ViewHandler;
+import jakarta.faces.component.UIViewRoot;
 import jakarta.faces.context.ExternalContext;
 import jakarta.faces.context.FacesContext;
+import jakarta.faces.render.RenderKit;
+import jakarta.faces.render.RenderKitFactory;
+import jakarta.faces.render.ResponseStateManager;
 
 import org.glassfish.mojarra.junit.JUnitFacesTestCaseBase;
 import org.glassfish.mojarra.mock.MockFacesMappingSupport;
@@ -94,6 +98,24 @@ public class MultiViewHandlerTest extends JUnitFacesTestCaseBase {
         configureRequest(MockFacesMappingSupport.mapping(EXACT, "/exact", "exact"), "/exact");
 
         assertThrows(IllegalStateException.class, () -> viewHandler.getActionURL(facesContext, "/fallback.xhtml"));
+    }
+
+    @Test
+    public void calculateRenderKitIdIgnoresAnUnknownRenderKitIdParameter() {
+        facesContext.setViewRoot(new UIViewRoot());
+        externalContext.getRequestParameterMap().put(ResponseStateManager.RENDER_KIT_ID_PARAM, "unknown\nline");
+
+        assertEquals(RenderKitFactory.HTML_BASIC_RENDER_KIT, viewHandler.calculateRenderKitId(facesContext));
+    }
+
+    @Test
+    public void calculateRenderKitIdTakesAKnownRenderKitIdParameter() {
+        facesContext.setViewRoot(new UIViewRoot());
+        RenderKitFactory renderKitFactory = (RenderKitFactory) FactoryFinder.getFactory(FactoryFinder.RENDER_KIT_FACTORY);
+        renderKitFactory.addRenderKit("custom", mock(RenderKit.class));
+        externalContext.getRequestParameterMap().put(ResponseStateManager.RENDER_KIT_ID_PARAM, "custom");
+
+        assertEquals("custom", viewHandler.calculateRenderKitId(facesContext));
     }
 
     private void configureRequest(jakarta.servlet.http.HttpServletMapping mapping, String... servletMappings) {

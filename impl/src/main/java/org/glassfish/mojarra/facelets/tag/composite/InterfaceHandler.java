@@ -64,9 +64,28 @@ public class InterfaceHandler extends TagHandlerImpl {
             imbueComponentWithMetadata(ctx, parent);
             nextHandler.apply(ctx, parent);
         }
-        else {
+        else if (ensureAppliedIntoCompositeComponent(context, parent)) {
             validateComponent(context, parent);
         }
+    }
+
+    /**
+     * A composite component definition is applied only into a composite component. Requested as a view of its own, it does not exist: the request is answered
+     * with 404 Not Found.
+     *
+     * @param context the involved faces context
+     * @param parent the parent the definition is applied into
+     * @return <code>true</code> if the parent is within a composite component
+     */
+    static boolean ensureAppliedIntoCompositeComponent(FacesContext context, UIComponent parent) {
+        if (UIComponent.getCompositeComponentParent(parent) != null) {
+            return true;
+        }
+
+        if (!context.getResponseComplete()) {
+            Util.sendNotFound(context);
+        }
+        return false;
     }
 
     @SuppressWarnings("unchecked")

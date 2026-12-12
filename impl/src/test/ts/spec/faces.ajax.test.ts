@@ -19,7 +19,7 @@
  */
 
 import { loadFacesJs } from "../test-setup";
-import { installMockXHR, uninstallMockXHR, lastXHR, getXHRInstances, createAjaxForm } from "../test-helpers";
+import { installMockXHR, uninstallMockXHR, lastXHR, getXHRInstances, createAjaxForm, appendFormMarker } from "../test-helpers";
 
 // ---- Test setup ----
 
@@ -1003,6 +1003,18 @@ describe("faces.ajax.response", () => {
         expect(errors[0].errorMessage).toBe("Something went wrong");
     });
 
+    test("redirect to a javascript URL fires malformedXML instead of navigating", () => {
+        for (const url of ["javascript:void 0", " JaVa&#9;ScRiPt:void 0"]) {
+            const errors: Record<string, unknown>[] = [];
+            ajax().request(button, null, { onerror: (data: Record<string, unknown>) => errors.push(data) });
+            const xml = `<?xml version="1.0" encoding="UTF-8"?><partial-response id="testForm"><redirect url="${url}"/></partial-response>`;
+            lastXHR().respond(200, "", xml);
+
+            expect(errors.length).toBe(1);
+            expect(errors[0].status).toBe("malformedXML");
+        }
+    });
+
     test("success event is fired after processing changes", () => {
         const events: Record<string, unknown>[] = [];
         ajax().request(button, null, { onevent: (data: Record<string, unknown>) => events.push(data) });
@@ -1303,6 +1315,7 @@ describe("faces.ajax.response", () => {
         const otherForm = document.createElement("form");
         otherForm.id = "otherForm";
         otherForm.method = "post";
+        appendFormMarker(otherForm);
         document.body.appendChild(otherForm);
 
         ajax().request(button, null, { render: "testForm" });
@@ -1550,6 +1563,18 @@ describe("faces.ajax.response", () => {
         lastXHR().respond(200, "", xml);
 
         expect(document.getElementById("vr-replaced")).not.toBeNull();
+    });
+
+    test("update with id='jakarta.faces.ViewRoot' gives the body only the attributes of the new body", () => {
+        document.body.setAttribute("title", "old");
+        ajax().request(button, null, { render: "@all" });
+        const replacement = "<html lang='en'><head></head><body class='nb'><div id='vr-attrs'>view-root</div></body></html>";
+        const xml = successResponse(`<update id="jakarta.faces.ViewRoot"><![CDATA[${replacement}]]></update>`);
+        lastXHR().respond(200, "", xml);
+
+        expect(document.body.getAttribute("class")).toBe("nb");
+        expect(document.body.hasAttribute("lang")).toBe(false);
+        expect(document.body.hasAttribute("title")).toBe(false);
     });
 });
 
@@ -2547,6 +2572,8 @@ describe("faces.ajax.request: namespaced view (NamingContainer view root)", () =
         });
         form.appendChild(viewState);
 
+        appendFormMarker(form);
+
         button = document.createElement("button");
         button.type = "button";
         button.id = PREFIX + "testButton";
@@ -2576,6 +2603,17 @@ describe("faces.ajax.request: namespaced view (NamingContainer view root)", () =
         ajax().request(button, null);
         const body = decodeURIComponent(lastXHR().body!);
         expect(body).toContain(PREFIX + "jakarta.faces.ViewState:0=testViewState123");
+    });
+
+    test("namespaced ViewState update reaches the namespaced form", () => {
+        ajax().request(button, null);
+        lastXHR().respond(
+            200,
+            "",
+            `<?xml version="1.0" encoding="UTF-8"?><partial-response id="MyNamingContainer"><changes><update id="${PREFIX}jakarta.faces.ViewState:0"><![CDATA[newState]]></update></changes></partial-response>`
+        );
+
+        expect(form.querySelector<HTMLInputElement>(`input[name="${PREFIX}jakarta.faces.ViewState:0"]`)!.value).toBe("newState");
     });
 });
 

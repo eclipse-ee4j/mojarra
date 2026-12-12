@@ -104,11 +104,14 @@ export const ajax = (function() {
         const isFormElement = (element: Element | Document): element is HTMLFormElement =>
             element instanceof HTMLFormElement;
 
-        // return true if the passed form needs the view state hidden field
+        // return true if the passed form needs the view state hidden field: a post form which h:form rendered,
+        // which carries a hidden field named after its own client id with that id as value, see FormRenderer
         const isValidForm = (form: HTMLFormElement): boolean => {
             const id = getFormProperty(form, "id");
             return !!id && (context.namingContainerPrefix == null || id.startsWith(context.namingContainerPrefix))
-                && getFormProperty(form, "method") === "post";
+                && getFormProperty(form, "method") === "post"
+                && Array.from(getFormProperty(form, "elements")).some(field =>
+                    field instanceof HTMLInputElement && field.type === "hidden" && field.name === id && field.value === id);
         };
 
         // if the passed DOM element is a form and is valid,
@@ -226,52 +229,46 @@ export const ajax = (function() {
 
     // --- HTML as String processing functions ----------------------------------------------------------------------------
 
-    // Regex to find all scripts, isolating their attributes [1] and content [2]
-    const SCRIPT_TAG_REGEX = /<script([^>]*)>([\S\s]*?)<\/script>/gi;
-
-    // Regex to find type attribute
-    const TAG_ATTRIBUTE_TYPE_REGEX = /type="([\S]*?)"/im;
-
     // Marks a script which depends on nothing around it, so that it runs before the markup it came with goes
     // live. Must spell the same name as RenderKitUtils.INDEPENDENT_SCRIPT_ATTRIBUTE.
-    const INDEPENDENT_SCRIPT_ATTRIBUTE_REGEX = /\sdata-mojarra-independent(\s|=|$)/im;
+    const INDEPENDENT_SCRIPT_ATTRIBUTE = "data-mojarra-independent";
 
     /**
      * Check if a script is executable: its type is not specified or it is text/javascript.
      * Scripts with other types (ld+json for example) are data and must be left in the html.
-     * @param attributes the attributes of a script tag
+     * @param script a script element
      * @returns {boolean} true if the script is executable
      * @ignore
      */
-    const isExecutableScript = function isExecutableScript(attributes: string): boolean {
-        const type = attributes.match(TAG_ATTRIBUTE_TYPE_REGEX);
-        return !type || type[1] === "text/javascript";
+    const isExecutableScript = function isExecutableScript(script: Element): boolean {
+        const type = script.getAttribute("type");
+        return !type || type === "text/javascript";
     };
 
     /**
-     * Get all executable scripts from supplied string, return them as an array for later processing.
-     * @param html a String containing a portion of html
-     * @returns {RegExpMatchArray[]} the script matches: [0] full tag, [1] attributes, [2] content
+     * Remove all the executable scripts from an already parsed element,
+     * preserving scripts whose type is set to something other than text/javascript.
+     * Only script elements count: script markup within attribute values or text is not a script.
+     * @param root the parsed element
+     * @returns {HTMLScriptElement[]} the removed script elements, in document order
      * @ignore
      */
-    const getScripts = function getScripts(html: string): RegExpMatchArray[] {
-        const scripts: RegExpMatchArray[] = [];
-        for (const script of html.matchAll(SCRIPT_TAG_REGEX)) {
-            if (isExecutableScript(script[1])) {
-                scripts.push(script);
-            }
+    const removeScripts = function removeScripts(root: Element): HTMLScriptElement[] {
+        const scripts = Array.from(root.getElementsByTagName("script")).filter(isExecutableScript);
+        for (const script of scripts) {
+            script.remove();
         }
         return scripts;
     };
 
     /**
-     * Extract the scripts from the given markup, running those which declare that they must run before that
-     * markup goes live and returning the rest for {@link runScripts}.
-     * @param html a String containing a portion of html
+     * Remove the scripts from an already parsed element, running those which declare that they must run before
+     * that markup goes live and returning the rest for {@link runScripts}.
+     * @param root the parsed element
      * @ignore
      */
-    const extractScripts = function extractScripts(html: string): RegExpMatchArray[] {
-        const scripts = getScripts(html);
+    const extractScripts = function extractScripts(root: Element): HTMLScriptElement[] {
+        const scripts = removeScripts(root);
         runIndependentScripts(scripts);
         return scripts;
     };
@@ -282,40 +279,42 @@ export const ajax = (function() {
      * {@link runScripts} suspends on every script with a src, resuming in a later task, by which time the markup
      * is live and any load or error of its resource elements may already have been dispatched. A script which
      * declares itself independent must observe those, so it runs before the markup goes live.
-     * @param scripts Array of script nodes, from which the independent ones are removed.
+     * @param scripts Array of script elements, from which the independent ones are removed.
      * @ignore
      */
-    const runIndependentScripts = function runIndependentScripts(scripts: RegExpMatchArray[]): void {
+    const runIndependentScripts = function runIndependentScripts(scripts: HTMLScriptElement[]): void {
         const head = getHead();
         const nonce = getNonce();
 
         for (let index = scripts.length - 1; index >= 0; index--) {
-            const scriptStr = scripts[index];
+            const script = scripts[index];
 
-            if (INDEPENDENT_SCRIPT_ATTRIBUTE_REGEX.test(scriptStr[1]) && scriptStr[2]) {
-                executeScriptWithNonce(head, scriptStr[2], nonce);
+            if (script.hasAttribute(INDEPENDENT_SCRIPT_ATTRIBUTE) && script.textContent) {
+                executeScriptWithNonce(head, script.textContent, nonce);
                 scripts.splice(index, 1);
             }
         }
     };
 
     /**
-     * Remove all the executable scripts from the passed string,
-     * preserving scripts whose type is set to something other than text/javascript.
-     * @param html a String containing a portion of html
-     * @returns {string} the html without the executable scripts
+     * Parse markup in a detached element of this document.
+     * Scripts parsed this way are not run, and stylesheets are not loaded.
+     * @param html the markup
+     * @returns {HTMLDivElement} the element holding the parsed markup
      * @ignore
      */
-    const removeScripts = function removeScripts(html: string): string {
-        return html.replace(SCRIPT_TAG_REGEX, (tag: string, attributes: string) => isExecutableScript(attributes) ? EMPTY : tag);
+    const parseHTML = function parseHTML(html: string): HTMLDivElement {
+        const parserElement = document.createElement("div");
+        parserElement.innerHTML = html;
+        return parserElement;
     };
 
     /**
-     * Run an array of script nodes,
-     * @param scripts Array of script nodes.
+     * Run an array of script elements.
+     * @param scripts Array of script elements.
      * @ignore
      */
-    const runScripts = function runScripts(scripts: RegExpMatchArray[]): void {
+    const runScripts = function runScripts(scripts: HTMLScriptElement[]): void {
         if (!scripts || scripts.length === 0) {
             return;
         }
@@ -336,37 +335,30 @@ export const ajax = (function() {
      * Run script at given index.
      * @param head Document's head.
      * @param loadedScriptUrls URLs of scripts which are already loaded.
-     * @param scripts Array of script nodes.
+     * @param scripts Array of script elements.
      * @param index Index of script to be loaded.
      * @ignore
      */
-    const runScript = function runScript(head: HTMLElement, loadedScriptUrls: string[], scripts: RegExpMatchArray[], index: number): void {
+    const runScript = function runScript(head: HTMLElement, loadedScriptUrls: string[], scripts: HTMLScriptElement[], index: number): void {
         if (index >= scripts.length) {
             return;
         }
 
-        // Regex to find src attribute
-        const findsrc = /src="([\S]*?)"/im;
         // Regex to remove leading cruft
         const stripStart = /^\s*(<!--)*\s*(\/\/)*\s*(\/\*)*\s*\n*\**\n*\s*\*.*\n*\s*\*\/(<!\[CDATA\[)*/;
 
-        const scriptStr = scripts[index];
-        const src = scriptStr[1].match(findsrc);
+        const scriptElement = scripts[index];
+        const url = scriptElement.getAttribute("src");
         let scriptLoadedViaUrl = false;
 
         const nonce = getNonce();
 
-        if (!!src && src[1]) {
-            // if this is a file, load it
-            const url = unescapeHTML(src[1]);
+        if (url) {
             // if this is already loaded, don't load it
             // it's never necessary, and can make debugging difficult
             if (loadedScriptUrls.indexOf(url) < 0) {
                 const scriptNode = document.createElement("script");
-                const parserElement = document.createElement("div");
-                parserElement.innerHTML = scriptStr[0];
-                cloneAttributes(scriptNode, parserElement.firstChild as Element);
-                deleteNode(parserElement);
+                cloneAttributes(scriptNode, scriptElement);
                 scriptNode.nonce = nonce as string;
                 scriptNode.src = url;
                 scriptNode.onload = scriptNode.onerror = () => {
@@ -376,9 +368,9 @@ export const ajax = (function() {
                 scriptLoadedViaUrl = true;
             }
         }
-        else if (!!scriptStr && scriptStr[2]) {
+        else if (scriptElement.textContent) {
             // else get content of tag, without leading CDATA and such
-            const script = scriptStr[2].replace(stripStart, EMPTY);
+            const script = scriptElement.textContent.replace(stripStart, EMPTY);
 
             if (!!script) {
                 executeScriptWithNonce(head, script, nonce);
@@ -391,104 +383,83 @@ export const ajax = (function() {
     };
 
     /**
-     * Get all stylesheets from supplied string and run them all.
-     * @param str
+     * Add a stylesheet link of an already parsed element to the end of the head, unless the document already has its URL.
+     * @param link the parsed link element
+     * @param loadedStylesheetUrls the URLs of the stylesheets which the document already has
      * @ignore
      */
-    const runStylesheets = function runStylesheets(str: string): void {
-        // Regex to find all links in a string
-        const findlinks = /<link[^>]*\/>/igm;
-        // Regex to find one link, to isolate its attributes [1]
-        const findlink = /<link([^>]*)\/>/im;
-        // Regex to find type attribute
-        const findtype = /type="([\S]*?)"/im;
-        const findhref = /href="([\S]*?)"/im;
-
-        // the head of the document, note that document.head do not always work
-        const head = getHead();
-
-        let loadedStylesheetUrls: string[] | null = null;
-        let parserElement: HTMLDivElement | null = null;
-
-        const initialnodes = str.match(findlinks);
-        while (!!initialnodes && initialnodes.length > 0) {
-            const linkStr = initialnodes.shift()!.match(findlink);
-            if (!linkStr) continue;
-            // check the type - skip if specified but not text/css
-            const type = linkStr[1].match(findtype);
-            if (!!type && type[1] !== "text/css") {
-                continue;
-            }
-            const href = linkStr[1].match(findhref);
-            if (!!href && href[1]) {
-                if (loadedStylesheetUrls === null) {
-                    const loadedLinks = document.getElementsByTagName("link") as HTMLCollectionOf<HTMLLinkElement>;
-                    loadedStylesheetUrls = [];
-
-                    for (const linkNode of Array.from(loadedLinks)) {
-                        const linkNodeType = linkNode.getAttribute("type");
-                        if (!linkNodeType || linkNodeType === "text/css") {
-                            const url = linkNode.getAttribute("href");
-
-                            if (url) {
-                                loadedStylesheetUrls.push(url);
-                            }
-                        }
-                    }
-                }
-
-                const url = unescapeHTML(href[1]);
-
-                if (loadedStylesheetUrls && loadedStylesheetUrls.indexOf(url) < 0) {
-                    // create stylesheet node
-                    parserElement = parserElement !== null ? parserElement : document.createElement("div");
-                    parserElement.innerHTML = linkStr[0];
-                    const linkNode = parserElement.firstChild as HTMLLinkElement | null;
-                    if (linkNode) {
-                        linkNode.type = "text/css";
-                        linkNode.rel = "stylesheet";
-                        linkNode.href = url;
-                        head.appendChild(linkNode); // add it to end of the head (and don't remove it)
-                    }
-                }
-            }
+    const runStylesheet = function runStylesheet(link: Element, loadedStylesheetUrls: string[]): void {
+        // skip links without href, or with a type other than text/css
+        const type = link.getAttribute("type");
+        const url = link.getAttribute("href");
+        if ((!!type && type !== "text/css") || !url || loadedStylesheetUrls.indexOf(url) >= 0) {
+            return;
         }
 
-        deleteNode(parserElement);
+        // create stylesheet node
+        const linkNode = link.cloneNode(false) as HTMLLinkElement;
+        linkNode.type = "text/css";
+        linkNode.rel = "stylesheet";
+        getHead().appendChild(linkNode); // add it to end of the head (and don't remove it)
+        loadedStylesheetUrls.push(url);
     };
 
     /**
-     * Append the stylesheet links and inline style elements found in the given markup to the end of the head, in their order in the markup.
-     * A link is skipped when the document already has its URL. An inline style element has no URL to identify it, so it is always appended.
-     * @param str markup which may contain stylesheet links and style elements
+     * Get the URLs of the stylesheets which the document already has.
      * @ignore
      */
-    const runResourceStylesheets = function runResourceStylesheets(str: string): void {
-        const findscripts = /<script[^>]*>[\s\S]*?<\/script>/igm;
-        const findstylesheets = /<link[^>]*\/>|<style[^>]*>[\s\S]*?<\/style>/igm;
-        const head = getHead();
-        const nonce = getNonce();
-        const parserElement = document.createElement("div");
+    const getLoadedStylesheetUrls = function getLoadedStylesheetUrls(): string[] {
+        const loadedStylesheetUrls: string[] = [];
 
-        for (const stylesheet of str.replace(findscripts, "").match(findstylesheets) || []) {
-            if (/^<link/i.test(stylesheet)) {
-                runStylesheets(stylesheet);
-                continue;
-            }
-
-            parserElement.innerHTML = stylesheet;
-            const styleNode = parserElement.firstChild as HTMLStyleElement | null;
-
-            if (styleNode) {
-                if (nonce) {
-                    styleNode.nonce = nonce;
-                }
-
-                head.appendChild(styleNode);
+        for (const linkNode of Array.from(document.getElementsByTagName("link"))) {
+            const linkNodeType = linkNode.getAttribute("type");
+            const url = linkNode.getAttribute("href");
+            if ((!linkNodeType || linkNodeType === "text/css") && url) {
+                loadedStylesheetUrls.push(url);
             }
         }
 
-        deleteNode(parserElement);
+        return loadedStylesheetUrls;
+    };
+
+    /**
+     * Add the stylesheet links of an already parsed element to the end of the head, skipping those already loaded.
+     * Only link elements count: link markup within attribute values or text is not a stylesheet.
+     * @param root the parsed element
+     * @ignore
+     */
+    const runStylesheets = function runStylesheets(root: Element): void {
+        const loadedStylesheetUrls = getLoadedStylesheetUrls();
+
+        for (const link of Array.from(root.getElementsByTagName("link"))) {
+            runStylesheet(link, loadedStylesheetUrls);
+        }
+    };
+
+    /**
+     * Append the stylesheet links and inline style elements of an already parsed element to the end of the head, in their order in the markup.
+     * A link is skipped when the document already has its URL. An inline style element has no URL to identify it, so it is always appended.
+     * Only link and style elements count: their markup within attribute values or text is not a stylesheet.
+     * @param root the parsed element
+     * @ignore
+     */
+    const runResourceStylesheets = function runResourceStylesheets(root: Element): void {
+        const head = getHead();
+        const nonce = getNonce();
+        const loadedStylesheetUrls = getLoadedStylesheetUrls();
+
+        for (const stylesheet of Array.from(root.querySelectorAll("link, style"))) {
+            if (stylesheet.nodeName.toLowerCase() === "link") {
+                runStylesheet(stylesheet, loadedStylesheetUrls);
+                continue;
+            }
+
+            if (nonce) {
+                (stylesheet as HTMLStyleElement).nonce = nonce;
+            }
+
+            head.appendChild(stylesheet);
+        }
     };
 
     /**
@@ -508,11 +479,9 @@ export const ajax = (function() {
             temp.id = element.id;
         }
 
-        // Get scripts from text, then strip them so innerHTML does not see them,
-        // then run them after the DOM is in place.
-        const scripts = extractScripts(src);
-        src = removeScripts(src);
+        // Take the scripts out of the parsed markup, then run them after the DOM is in place.
         temp.innerHTML = src;
+        const scripts = extractScripts(temp);
         cloneAttributes(temp, element);
         replaceNode(temp, element);
         runScripts(scripts);
@@ -711,6 +680,10 @@ export const ajax = (function() {
 
         for (const propertyName of propertyNames) {
             const attributeName = propertyToAttribute(propertyName);
+            if (!source.hasAttribute(attributeName)) {
+                target.removeAttribute(attributeName);
+                continue;
+            }
             const sourceValue = isXML ? source.getAttribute(attributeName) : s[propertyName];
             if (isNotNull(sourceValue)) t[propertyName] = sourceValue;
         }
@@ -788,37 +761,11 @@ export const ajax = (function() {
             }
         }
 
-        // copy source html to target node
-        origElement.innerHTML = newElement.innerHTML;
+        // move source nodes to target node
+        copyChildNodes(newElement, origElement);
 
         // delete source node
         deleteNode(newElement);
-    };
-
-    /**
-     * Create a new document, then select the body element within it
-     * @param docStr Stringified version of document to create
-     * @return element the body element
-     * @ignore
-     */
-    const getBodyElement = function getBodyElement(docStr: string): Element {
-
-        const doc = (new DOMParser()).parseFromString(docStr, "text/xml");
-
-        // if there is an error
-        const parsedError = getParseErrorText(doc);
-        if (parsedError !== PARSED_OK) {
-            throw new Error(parsedError);
-        }
-
-        // doc.body do not work in this situation
-        const body = doc.getElementsByTagName("body")[0];
-
-        if (!body) {
-            throw new Error("Can't find body tag in returned document.");
-        }
-
-        return body;
     };
 
     // --- Faces Ajax response DOM operation algorithms ----------------------------------------------------------------------------------------
@@ -900,7 +847,7 @@ export const ajax = (function() {
      */
     const doUpdate = function doUpdate(updateElement: Element, context: AjaxContext): void {
 
-        let scripts: RegExpMatchArray[] = []; // temp holding value for array of script nodes
+        let scripts: HTMLScriptElement[] = []; // temp holding value for array of script elements
 
         const id = updateElement.getAttribute("id");
         if (id == null) return;
@@ -929,8 +876,9 @@ export const ajax = (function() {
             throw new Error("jakarta.faces.ViewHead not supported - browsers cannot reliably replace the head's contents");
         }
         else if (id === "jakarta.faces.Resource") {
-            runResourceStylesheets(src);
-            scripts = extractScripts(src);
+            const resources = parseHTML(src);
+            runResourceStylesheets(resources);
+            scripts = extractScripts(resources);
             runScripts(scripts);
         }
         else {
@@ -952,40 +900,21 @@ export const ajax = (function() {
                 // because this is not necessarily correctly specified during the request.
                 context.render = "@all";
 
-                const bodyStartEx = new RegExp("< *body[^>]*>", "gi");
-                const bodyEndEx = new RegExp("< */ *body[^>]*>", "gi");
-
                 // document.body is not working as expected
                 const docBody = document.getElementsByTagName("body")[0];
-                const bodyStart = bodyStartEx.exec(src);
 
                 // replace body tag
-                if (bodyStart !== null) {
-                    // First, try with XML manipulation
-                    try {
-                        runStylesheets(src);
-                        // Get scripts from text
-                        scripts = extractScripts(src);
-                        // Remove scripts from text
-                        const newSrc = removeScripts(src);
-                        elementReplace(getBodyElement(newSrc) as HTMLElement, docBody);
-                        runScripts(scripts);
+                if (/< *body[^>]*>/i.test(src)) {
+                    const newHtml = document.createElement("html");
+                    newHtml.innerHTML = src;
+                    const newBody = newHtml.getElementsByTagName("body")[0];
+                    if (!newBody) {
+                        throw new Error("Can't find body tag in returned document.");
                     }
-                    catch (_e) {
-                        // OK, replacing the body didn't work with XML - fall back to quirks mode insert
-                        let srcBody;
-                        // if src contains </body>
-                        const bodyEnd = bodyEndEx.exec(src);
-                        if (bodyEnd !== null) {
-                            srcBody = src.substring(bodyStartEx.lastIndex, bodyEnd.index);
-                        }
-                        else { // can't find the </body> tag, punt
-                            srcBody = src.substring(bodyStartEx.lastIndex);
-                        }
-                        // replace body contents with innerHTML - note, script handling happens within function
-                        elementReplaceStr(docBody, "body", srcBody);
-                    }
-
+                    runStylesheets(newHtml);
+                    scripts = extractScripts(newHtml);
+                    elementReplace(newBody, docBody);
+                    runScripts(scripts);
                 }
                 // replace body contents with innerHTML - note, script handling happens within function
                 else {
@@ -998,18 +927,16 @@ export const ajax = (function() {
                 }
 
                 // Trim space padding before assigning to innerHTML
-                let html = src.trim();
-                let newElementContainer = document.createElement("div");
+                const html = src.trim();
+                let newElementContainer: HTMLDivElement;
 
                 const tag = element.nodeName.toLowerCase();
                 const isTableInnerElement = TABLE_INNER_TAGS.includes(tag);
 
                 if (isTableInnerElement) {
-                    // Get the scripts from the html, then strip and re-run them after insertion.
-                    scripts = extractScripts(html);
-                    html = removeScripts(html);
-                    // enclose new html inside a table
-                    newElementContainer.innerHTML = "<table>" + html + "</table>";
+                    // enclose new html inside a table, then take the scripts out and run them after insertion.
+                    newElementContainer = parseHTML("<table>" + html + "</table>");
+                    scripts = extractScripts(newElementContainer);
                     let newElement: ChildNode | null = newElementContainer.firstChild;
                     //some browsers will also create intermediary elements such as table>tbody>tr>td
                     while ((null !== newElement) && (id !== (newElement as Element).id)) {
@@ -1024,18 +951,16 @@ export const ajax = (function() {
                     // special case handling for 'input' elements
                     // in order to not lose focus when updating,
                     // input elements need to be added in place.
-                    newElementContainer = document.createElement("div");
-                    newElementContainer.innerHTML = html;
+                    newElementContainer = parseHTML(html);
                     const newElement = newElementContainer.firstChild as Element | null;
 
                     if (newElement) cloneAttributes(element, newElement);
                     deleteNode(newElementContainer);
                 }
                 else if (html.length > 0) {
-                    // Get the scripts from the text, then strip and re-run them after insertion.
-                    scripts = extractScripts(html);
-                    html = removeScripts(html);
-                    newElementContainer.innerHTML = html;
+                    // Take the scripts out of the parsed markup and run them after insertion.
+                    newElementContainer = parseHTML(html);
+                    scripts = extractScripts(newElementContainer);
                     const firstChild = newElementContainer.firstChild;
                     if (firstChild) replaceNode(firstChild, element);
                     deleteNode(newElementContainer);
@@ -1069,21 +994,17 @@ export const ajax = (function() {
         let target: Node | null = getElemById(targetId);
         if (!target) return;
         const parent = target.parentNode;
-        const cdata = insertChild.firstChild;
-        let html = cdata?.nodeValue ?? "";
+        const html = insertChild.textContent ?? "";
 
         // todo: check if is it possible to use the TABLE_ELEMENTS array and remove the RegExp
         const tablePattern = new RegExp("<\\s*(td|th|tr|tbody|thead|tfoot)", "i");
         const isInTable = tablePattern.test(html);
 
-        // Get the scripts from the text, strip them out, then execute them.
-        const scripts = extractScripts(html);
-        html = removeScripts(html);
-        runScripts(scripts);
-        const tempElement = document.createElement("div");
+        // Take the scripts out of the parsed markup, then execute them.
+        const tempElement = parseHTML(isInTable ? "<table>" + html + "</table>" : html);
+        runScripts(extractScripts(tempElement));
         let newElement: Node | null;
         if (isInTable) {
-            tempElement.innerHTML = "<table>" + html + "</table>";
             newElement = tempElement.firstChild;
             //some browsers will also create intermediary elements such as table>tbody>tr>td
             //test for presence of id on the new element since we do not have it directly
@@ -1092,7 +1013,6 @@ export const ajax = (function() {
             }
         }
         else {
-            tempElement.innerHTML = html;
             newElement = tempElement.firstChild;
         }
 
@@ -1161,8 +1081,14 @@ export const ajax = (function() {
     const doEval = function doEval(element: Element | null): void {
         (() => { //
             const script = element ? element.textContent : undefined;
-            if (script) runScripts([["", "", script] as unknown as RegExpMatchArray]);
-            else console.warn("called doEval with no source code");
+            if (script) {
+                const scriptElement = document.createElement("script");
+                scriptElement.text = script;
+                runScripts([scriptElement]);
+            }
+            else {
+                console.warn("called doEval with no source code");
+            }
         })();
     };
 
@@ -1512,15 +1438,6 @@ export const ajax = (function() {
         for (const listener of eventListeners) {
             listener.call(null, data);
         }
-    };
-
-    const unescapeHTML = function unescapeHTML(escapedHTML: string): string {
-        return escapedHTML
-            .replace(/&apos;/g, "'")
-            .replace(/&quot;/g, '"')
-            .replace(/&gt;/g, ">")
-            .replace(/&lt;/g, "<")
-            .replace(/&amp;/g, "&");
     };
 
     // Use module pattern to return the functions we actually expose
@@ -2412,7 +2329,7 @@ export const ajax = (function() {
                 element = responseType.firstChild?.nextSibling ?? null;
                 if (element && element.nodeName === "error-message") {
                     if (null != element.firstChild) {
-                        errorMessage = element.firstChild.nodeValue ?? EMPTY;
+                        errorMessage = element.textContent ?? EMPTY;
                     }
                 }
                 sendError(request, context, "serverError", undefined, errorName, errorMessage);
@@ -2425,6 +2342,12 @@ export const ajax = (function() {
                 const url = (responseType as Element).getAttribute("url");
                 if (!url) {
                     sendError(request, context, "malformedXML", "<redirect> element is missing the required 'url' attribute.");
+                    return;
+                }
+                const redirectLink = document.createElement("a");
+                redirectLink.href = url;
+                if (redirectLink.protocol === "javascript:") {
+                    sendError(request, context, "malformedXML", "Redirect to a javascript URL is not allowed.");
                     return;
                 }
                 (window as unknown as { location: string }).location = url;

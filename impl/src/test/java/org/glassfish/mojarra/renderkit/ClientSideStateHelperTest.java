@@ -68,16 +68,9 @@ class ClientSideStateHelperTest extends JUnitFacesTestCaseBase {
     @Override
     public void setUp() throws Exception {
         super.setUp();
-        MockExternalContext sessionAwareContext = new MockExternalContext(servletContext, request, response) {
-
-            @Override
-            public Object getSession(boolean create) {
-                return session;
-            }
-
-        };
-        externalContext = sessionAwareContext;
-        facesContext = new MockFacesContext(sessionAwareContext, lifecycle);
+        MockExternalContext mockExternalContext = new MockExternalContext(servletContext, request, response);
+        externalContext = mockExternalContext;
+        facesContext = new MockFacesContext(mockExternalContext, lifecycle);
         facesContext.setApplication(new MockApplication() {
 
             @Override

@@ -401,6 +401,14 @@ public class SelectManyCheckboxListRenderer extends MenuRenderer {
         return itemNumber;
     }
 
+    static SelectItem disabledWithinGroup(SelectItemGroup group, SelectItem item) {
+        if (!group.isDisabled() || item.isDisabled() || item instanceof SelectItemGroup) {
+            return item;
+        }
+
+        return new SelectItem(item.getValue(), item.getLabel(), item.getDescription(), true, item.isEscape(), item.isNoSelectionOption());
+    }
+
     /**
      * Renders the label of the given group and a nested table or list with its items. The nested element carries the pass-through attributes of the given
      * select component, which produced the group. See {@link #renderGroupItems(FacesContext, UIComponent, SelectItemGroup, GroupItemRenderer)}.
@@ -437,7 +445,7 @@ public class SelectManyCheckboxListRenderer extends MenuRenderer {
 
         renderGroupItems(context, selectComponent, group, (item, itemComponent, index) -> {
             renderOption(
-                context, component, passThroughComponentOf(itemComponent), converter, item, currentSelections, submittedValues,
+                context, component, passThroughComponentOf(itemComponent), converter, disabledWithinGroup(group, item), currentSelections, submittedValues,
                 newTableRow, itemNumber + index, optionInfo
             );
             return true;

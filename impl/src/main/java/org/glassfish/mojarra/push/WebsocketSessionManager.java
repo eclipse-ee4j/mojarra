@@ -28,6 +28,7 @@ import java.io.IOException;
 import java.io.Serializable;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -89,6 +90,7 @@ public class WebsocketSessionManager {
     // Properties -----------------------------------------------------------------------------------------------------
 
     private final ConcurrentMap<String, Collection<Session>> socketSessions = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, String> socketChannels = new ConcurrentHashMap<>();
 
     @Inject
     private WebsocketUserManager socketUsers;
@@ -96,31 +98,34 @@ public class WebsocketSessionManager {
     // Actions --------------------------------------------------------------------------------------------------------
 
     /**
-     * Register given channel identifier.
+     * Register given channel identifier of given channel.
      *
+     * @param channel The channel name.
      * @param channelId The channel identifier to register.
      */
-    protected void register(String channelId) {
+    protected void register(String channel, String channelId) {
         if (!socketSessions.containsKey(channelId)) {
             socketSessions.putIfAbsent(channelId, new ConcurrentLinkedQueue<Session>());
         }
+
+        socketChannels.putIfAbsent(channelId, channel);
     }
 
     /**
      * Register given channel identifiers.
      *
-     * @param channelIds The channel identifiers to register.
+     * @param channels The channel identifiers to register, mapped by their channel name.
      */
-    protected void register(Iterable<String> channelIds) {
-        for (String channelId : channelIds) {
-            register(channelId);
+    protected void register(Map<String, String> channels) {
+        for (Map.Entry<String, String> entry : channels.entrySet()) {
+            register(entry.getKey(), entry.getValue());
         }
     }
 
     /**
      * On open, add given web socket session to the mapping associated with its channel identifier and returns <code>true</code> if it's accepted (i.e. the
-     * channel identifier is known, the channel has not yet reached the given maximum number of concurrent sessions, and the same session hasn't been added
-     * before), otherwise <code>false</code>.
+     * channel identifier is known for the channel name, the channel has not yet reached the given maximum number of concurrent sessions, and the same session
+     * hasn't been added before), otherwise <code>false</code>.
      *
      * @param session The opened web socket session.
      * @param maxSessionsPerChannel The maximum number of concurrent web socket sessions allowed per channel.
@@ -130,7 +135,10 @@ public class WebsocketSessionManager {
         String channelId = getChannelId(session);
         Collection<Session> sessions = socketSessions.get(channelId);
 
-        if (sessions != null && !isChannelFull(sessions, maxSessionsPerChannel) && sessions.add(session)) {
+        if (
+            sessions != null && getChannel(session).equals(socketChannels.get(channelId))
+                && !isChannelFull(sessions, maxSessionsPerChannel) && sessions.add(session)
+        ) {
             Serializable user = socketUsers.getUser(getChannel(session), channelId);
 
             if (user != null) {
@@ -249,6 +257,7 @@ public class WebsocketSessionManager {
     protected void deregister(Iterable<String> channelIds) {
         for (String channelId : channelIds) {
             Collection<Session> sessions = socketSessions.remove(channelId);
+            socketChannels.remove(channelId);
 
             if (sessions != null) {
                 for (Session session : sessions) {

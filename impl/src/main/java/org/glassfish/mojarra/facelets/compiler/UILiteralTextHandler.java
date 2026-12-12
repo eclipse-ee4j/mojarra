@@ -23,6 +23,7 @@ import jakarta.faces.component.UIComponent;
 import jakarta.faces.component.UniqueIdVendor;
 import jakarta.faces.view.facelets.FaceletContext;
 
+import org.glassfish.mojarra.facelets.el.ELText;
 import org.glassfish.mojarra.facelets.tag.faces.ComponentSupport;
 
 final class UILiteralTextHandler extends AbstractUIHandler {
@@ -53,6 +54,11 @@ final class UILiteralTextHandler extends AbstractUIHandler {
     @Override
     public String getText() {
         return txtString;
+    }
+
+    @Override
+    public ELText getELText() {
+        return new ELText(txtString);
     }
 
     @Override

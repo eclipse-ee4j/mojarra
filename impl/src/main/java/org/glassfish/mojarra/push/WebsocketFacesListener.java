@@ -35,6 +35,7 @@ import jakarta.faces.event.SystemEvent;
 import jakarta.faces.event.SystemEventListener;
 import jakarta.faces.push.Push;
 
+import org.glassfish.mojarra.renderkit.RenderKitUtils;
 import org.glassfish.mojarra.renderkit.html_basic.ScriptRenderer;
 
 /**
@@ -50,8 +51,8 @@ public class WebsocketFacesListener implements SystemEventListener {
 
     // Constants ------------------------------------------------------------------------------------------------------
 
-    private static final String SCRIPT_OPEN = "faces.push.open('%s');";
-    private static final String SCRIPT_CLOSE = "faces.push.close('%s');";
+    private static final String FUNCTION_OPEN = "faces.push.open";
+    private static final String FUNCTION_CLOSE = "faces.push.close";
 
     // Initialization -------------------------------------------------------------------------------------------------
 
@@ -103,7 +104,9 @@ public class WebsocketFacesListener implements SystemEventListener {
             boolean previouslyConnected = initializedWebsocket.setValue(connected);
 
             if (previouslyConnected != connected) {
-                String script = String.format(connected ? SCRIPT_OPEN : SCRIPT_CLOSE, clientId);
+                StringBuilder builder = new StringBuilder(connected ? FUNCTION_OPEN : FUNCTION_CLOSE).append("(");
+                RenderKitUtils.appendQuotedValue(builder, clientId);
+                String script = builder.append(");").toString();
                 PartialViewContext pvc = context.getPartialViewContext();
 
                 if (pvc.isAjaxRequest() && !pvc.isRenderAll()) {

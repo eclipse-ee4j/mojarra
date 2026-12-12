@@ -22,6 +22,7 @@ import jakarta.faces.view.facelets.FaceletContext;
 import jakarta.faces.view.facelets.FaceletHandler;
 import jakarta.faces.view.facelets.TextHandler;
 
+import org.glassfish.mojarra.facelets.el.ELText;
 import org.glassfish.mojarra.facelets.tag.faces.ComponentSupport;
 
 public abstract class AbstractUIHandler implements FaceletHandler, TextHandler {
@@ -29,5 +30,12 @@ public abstract class AbstractUIHandler implements FaceletHandler, TextHandler {
     public void addComponent(FaceletContext ctx, UIComponent parent, UIComponent c) {
         ComponentSupport.addComponent(ctx, parent, c);
     }
+
+    /**
+     * Returns the text of this handler as parsed, with its expressions not yet bound to a build.
+     *
+     * @return the text of this handler as parsed
+     */
+    public abstract ELText getELText();
 
 }

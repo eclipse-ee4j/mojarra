@@ -127,6 +127,13 @@ public class LibraryInfo {
     }
 
     /**
+     * @return this library without locale prefix, or this library itself when it has none
+     */
+    LibraryInfo withoutLocalePrefix() {
+        return localePrefix == null ? this : new LibraryInfo(name, version, null, contract, helper);
+    }
+
+    /**
      * @return active contract or null
      */
     public String getContract() {

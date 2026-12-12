@@ -84,7 +84,6 @@ import jakarta.faces.render.ResponseStateManager;
 
 import org.glassfish.mojarra.RIConstants;
 import org.glassfish.mojarra.application.ApplicationAssociate;
-import org.glassfish.mojarra.el.ELUtils;
 import org.glassfish.mojarra.facelets.util.DevTools;
 import org.glassfish.mojarra.renderkit.html_basic.ScriptRenderer;
 import org.glassfish.mojarra.util.FacesLogger;
@@ -644,11 +643,15 @@ public class RenderKitUtils {
         ClientBehaviorContext behaviorContext = ClientBehaviorContext
             .createClientBehaviorContext(context, component, FacesComponentEvent.action.name(), submitTarget, params);
         AjaxBehavior behavior = (AjaxBehavior) context.getApplication().createBehavior(AjaxBehavior.BEHAVIOR_ID);
-        mapAttributes(component, behavior, "execute", "render", "onerror", "onevent", "resetValues");
+        mapAttributes(context, component, behavior, "execute", "render", "onerror", "onevent", "resetValues");
         renderScript(context, null, behavior.getScript(behaviorContext));
     }
 
-    private static void mapAttributes(UIComponent component, AjaxBehavior behavior, String... attributeNames) {
+    /**
+     * Copies the given attributes of the given component onto the given behavior. A value expression is copied as is, and any other value as a literal, so that
+     * a value which merely looks like an expression is never evaluated.
+     */
+    static void mapAttributes(FacesContext context, UIComponent component, AjaxBehavior behavior, String... attributeNames) {
         for (String attributeName : attributeNames) {
             ValueExpression binding = component.getValueExpression(attributeName);
 
@@ -656,7 +659,7 @@ public class RenderKitUtils {
                 Object value = component.getAttributes().get(attributeName);
 
                 if (value != null) {
-                    binding = ELUtils.createValueExpression(value.toString(), value.getClass());
+                    binding = context.getApplication().getExpressionFactory().createValueExpression(value, value.getClass());
                 }
             }
 
@@ -1883,18 +1886,31 @@ public class RenderKitUtils {
         }
     }
 
-    // Append a script to the chain, escaping any special characters.
-    public static void appendQuotedValue(StringBuilder builder, String script) {
-
+    /**
+     * Appends the given value as one single quoted JavaScript string literal, see {@link #appendEscapedValue(StringBuilder, String)}.
+     *
+     * @param builder the builder to append to
+     * @param value the value, not <code>null</code>
+     */
+    public static void appendQuotedValue(StringBuilder builder, String value) {
         builder.append("'");
+        appendEscapedValue(builder, value);
+        builder.append("'");
+    }
 
-        int length = script.length();
+    /**
+     * Appends the given value escaped for use within a single quoted JavaScript string literal, which then evaluates back to the value. The literal is safe in
+     * an HTML attribute, in a <code>script</code> element and in a CDATA section.
+     *
+     * @param builder the builder to append to
+     * @param value the value, not <code>null</code>
+     */
+    public static void appendEscapedValue(StringBuilder builder, String value) {
+        int length = value.length();
 
         for (int i = 0; i < length; i++) {
-            appendQuotedChar(builder, script.charAt(i));
+            appendQuotedChar(builder, value.charAt(i));
         }
-
-        builder.append("'");
     }
 
     private static void appendQuotedChar(StringBuilder builder, char c) {
@@ -2016,9 +2032,9 @@ public class RenderKitUtils {
         String formClientId = getFormClientId(component, context);
         String componentClientId = component.getClientId(context);
 
-        builder.append("mojarra.cljs(document.getElementById('");
-        builder.append(formClientId);
-        builder.append("'),{");
+        builder.append("mojarra.cljs(document.getElementById(");
+        appendQuotedValue(builder, formClientId != null ? formClientId : "");
+        builder.append("),{");
 
         appendProperty(builder, componentClientId, componentClientId);
 
@@ -2028,13 +2044,9 @@ public class RenderKitUtils {
             }
         }
 
-        builder.append("},'");
-
-        if (submitTarget != null) {
-            builder.append(submitTarget);
-        }
-
-        builder.append("')");
+        builder.append("},");
+        appendQuotedValue(builder, submitTarget != null ? submitTarget : "");
+        builder.append(")");
 
         if (preventDefault) {
             builder.append(";event.preventDefault()");
@@ -2223,7 +2235,11 @@ public class RenderKitUtils {
                 if (script.length() > 0) {
                     script.append(';');
                 }
-                script.append("mojarra.ael('").append(resolvedClientId).append("','").append(domEventName).append("',[");
+                script.append("mojarra.ael(");
+                appendQuotedValue(script, resolvedClientId);
+                script.append(",");
+                appendQuotedValue(script, domEventName);
+                script.append(",[");
                 appendJsStringLiteral(script, handler);
                 script.append("])");
             }

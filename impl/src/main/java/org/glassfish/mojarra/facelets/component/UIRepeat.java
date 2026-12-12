@@ -809,22 +809,6 @@ public class UIRepeat extends UINamingContainer {
                 Iterator<UIComponent> itr;
                 UIComponent c;
 
-                int rowCount = getDataModel().getRowCount();
-
-                Integer begin = getIterationBegin();
-                Integer step = getStep();
-                Integer end = getIterationEnd();
-                Integer offset = getOffset();
-
-                if (null != offset && offset > 0) {
-                    begin = offset;
-                }
-
-                Integer size = getSize();
-                if (null != size) {
-                    end = (begin != null ? begin : 0) + size;
-                }
-
                 // grab renderer
                 String rendererType = getRendererType();
                 Renderer<UIComponent> renderer = null;
@@ -832,16 +816,14 @@ public class UIRepeat extends UINamingContainer {
                     renderer = getRenderer(faces);
                 }
 
-                int i = begin != null ? begin : 0;
-                int e = end != null ? end : rowCount;
-                int s = step != null ? step : 1;
-                validateIterationControlValues(rowCount, i, e);
-                if (null != size && size > 0) {
-                    e = e - 1;
-                }
+                int rowCount = getDataModel().getRowCount();
+                IterationWindow window = getIterationWindow(rowCount);
+                int i = window.first;
+                int e = window.last;
+                int s = window.increment;
 
                 setIndex(faces, i);
-                updateIterationStatus(faces, new IterationStatus(true, i + s > e || rowCount == 1, i, begin, end, step));
+                updateIterationStatus(faces, new IterationStatus(true, i + s > e || rowCount == 1, i, window.begin, window.end, window.step));
                 while (i <= e && isIndexAvailable()) {
 
                     if (PhaseId.RENDER_RESPONSE.equals(phase) && renderer != null) {
@@ -867,7 +849,7 @@ public class UIRepeat extends UINamingContainer {
                     }
                     i += s;
                     setIndex(faces, i);
-                    updateIterationStatus(faces, new IterationStatus(false, i + s >= e, i, begin, end, step));
+                    updateIterationStatus(faces, new IterationStatus(false, i + s >= e, i, window.begin, window.end, window.step));
                 }
             }
         }
@@ -916,6 +898,9 @@ public class UIRepeat extends UINamingContainer {
                 int idxEnd = clientId.indexOf(getSeparatorChar(faces), idxStart + 1);
                 if (idxEnd != -1) {
                     int newIndex = Integer.parseInt(clientId.substring(idxStart + 1, idxEnd));
+                    if (!getIterationWindow(getDataModel().getRowCount()).contains(newIndex)) {
+                        return false;
+                    }
                     boolean found = false;
                     try {
                         captureOrigValue(faces);
@@ -1035,6 +1020,59 @@ public class UIRepeat extends UINamingContainer {
 
     }
 
+    /**
+     * Returns the rows this component iterates over: the rows it renders are also the only rows a visit or
+     * {@link #invokeOnComponent(FacesContext, String, ContextCallback)} reaches.
+     */
+    private IterationWindow getIterationWindow(int rowCount) {
+        Integer begin = getIterationBegin();
+        Integer step = getStep();
+        Integer end = getIterationEnd();
+        Integer offset = getOffset();
+
+        if (null != offset && offset > 0) {
+            begin = offset;
+        }
+
+        Integer size = getSize();
+        if (null != size) {
+            end = (begin != null ? begin : 0) + size;
+        }
+
+        int first = begin != null ? begin : 0;
+        int last = end != null ? end : rowCount;
+        validateIterationControlValues(rowCount, first, last);
+        if (null != size && size > 0) {
+            last = last - 1;
+        }
+
+        return new IterationWindow(begin, end, step, first, last, step != null ? step : 1);
+    }
+
+    private static final class IterationWindow {
+
+        final Integer begin;
+        final Integer end;
+        final Integer step;
+        final int first;
+        final int last;
+        final int increment;
+
+        IterationWindow(Integer begin, Integer end, Integer step, int first, int last, int increment) {
+            this.begin = begin;
+            this.end = end;
+            this.step = step;
+            this.first = first;
+            this.last = last;
+            this.increment = increment;
+        }
+
+        boolean contains(int index) {
+            return index >= first && index <= last && (index - first) % increment == 0;
+        }
+
+    }
+
     private void validateIterationControlValues(int rowCount, int begin, int end) {
 
         if (rowCount == 0) {
@@ -1057,27 +1095,22 @@ public class UIRepeat extends UINamingContainer {
     private boolean visitChildren(VisitContext context, VisitCallback callback) {
 
         int rowCount = getDataModel().getRowCount();
-        Integer begin = getIterationBegin();
-        Integer end = getIterationEnd();
-        Integer step = getStep();
-
-        int i = begin != null ? begin : 0;
-        int e = end != null ? end : rowCount;
-        int s = step != null ? step : 1;
-        validateIterationControlValues(rowCount, i, e);
+        IterationWindow window = getIterationWindow(rowCount);
+        int i = window.first;
+        int e = window.last;
+        int s = window.increment;
         FacesContext faces = context.getFacesContext();
         setIndex(faces, i);
-        updateIterationStatus(faces, new IterationStatus(true, i + s > e || rowCount == 1, i, begin, end, step));
-        while (i < e && isIndexAvailable()) {
-
-            setIndex(faces, i);
-            updateIterationStatus(faces, new IterationStatus(false, i + s >= e, i, begin, end, step));
+        updateIterationStatus(faces, new IterationStatus(true, i + s > e || rowCount == 1, i, window.begin, window.end, window.step));
+        while (i <= e && isIndexAvailable()) {
             for (UIComponent kid : getChildren()) {
                 if (kid.visitTree(context, callback)) {
                     return true;
                 }
             }
             i += s;
+            setIndex(faces, i);
+            updateIterationStatus(faces, new IterationStatus(false, i + s >= e, i, window.begin, window.end, window.step));
         }
 
         return false;

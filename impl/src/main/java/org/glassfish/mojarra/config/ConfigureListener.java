@@ -76,6 +76,7 @@ import org.glassfish.mojarra.application.ApplicationAssociate;
 import org.glassfish.mojarra.application.WebappLifecycleListener;
 import org.glassfish.mojarra.el.ELContextImpl;
 import org.glassfish.mojarra.push.WebsocketEndpoint;
+import org.glassfish.mojarra.renderkit.ByteArrayGuard;
 import org.glassfish.mojarra.util.FacesLogger;
 import org.glassfish.mojarra.util.MojarraThreadFactory;
 import org.glassfish.mojarra.util.MojarraVersion;
@@ -393,6 +394,7 @@ public class ConfigureListener implements ServletRequestListener, HttpSessionLis
             FactoryFinder.releaseFactories();
             ReflectionUtils.clearCache(Thread.currentThread().getContextClassLoader());
             WebConfiguration.clear(context);
+            ByteArrayGuard.clear(context);
             if (initContext != null) {
                 initContext.release();
             }

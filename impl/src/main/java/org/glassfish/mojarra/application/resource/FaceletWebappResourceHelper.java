@@ -22,6 +22,8 @@ import static java.util.Spliterator.DISTINCT;
 import static java.util.Spliterators.spliteratorUnknownSize;
 import static java.util.stream.StreamSupport.stream;
 import static org.glassfish.mojarra.RIConstants.EMPTY_STRING;
+import static org.glassfish.mojarra.RIConstants.FLOW_DEFINITION_ID_SUFFIX;
+import static org.glassfish.mojarra.RIConstants.FLOW_DEFINITION_ID_SUFFIX_LENGTH;
 import static org.glassfish.mojarra.RIConstants.FLOW_IN_JAR_PREFIX;
 import static org.glassfish.mojarra.application.resource.ResourceLibraryContracts.META_INF_CONTRACTS_DIR;
 
@@ -91,6 +93,10 @@ public class FaceletWebappResourceHelper extends ResourceHelper {
     public ResourceInfo findResource(LibraryInfo library, String resourceName, String localePrefix, boolean compressable, FacesContext ctx) {
         if (localePrefix != null) {
             // FCAPUTO localized facelets are not yet allowed
+            return null;
+        }
+
+        if (isFlowDefinition(resourceName)) {
             return null;
         }
 
@@ -206,6 +212,16 @@ public class FaceletWebappResourceHelper extends ResourceHelper {
         }
 
         return url;
+    }
+
+    /**
+     * A flow definition file is application configuration, never a Facelet: building it would evaluate its EL expressions.
+     */
+    private static boolean isFlowDefinition(String resourceName) {
+        return resourceName.regionMatches(
+            true, resourceName.length() - FLOW_DEFINITION_ID_SUFFIX_LENGTH, FLOW_DEFINITION_ID_SUFFIX, 0,
+            FLOW_DEFINITION_ID_SUFFIX_LENGTH
+        );
     }
 
     private URL findResourceUrlConsideringFlows(String resourceName, boolean[] outDoNotCache) throws IOException {

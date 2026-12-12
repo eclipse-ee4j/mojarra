@@ -39,7 +39,7 @@ export const push: typeof FacesSpec.push = (function(window: WindowAsDict) {
     const MAX_RECONNECT_ATTEMPTS = 25;
     const REASON_EXPIRED = "Expired";
 
-    const sockets: { [clientId: string]: ReconnectingSocket } = {};
+    const sockets: { [clientId: string]: ReconnectingSocket } = Object.create(null);
 
     /**
      * Reconnecting websocket. Reconnects on timeout with cumulative intervals of 500ms,
@@ -79,7 +79,7 @@ export const push: typeof FacesSpec.push = (function(window: WindowAsDict) {
             socket.onmessage = function(event) {
                 const message = JSON.parse(event.data).data;
                 onmessage(message, channel, event);
-                const functions = behaviors[message];
+                const functions = Object.prototype.hasOwnProperty.call(behaviors, message) ? behaviors[message] : null;
 
                 if (functions && functions.length) {
                     for (let i = 0; i < functions.length; i++) {

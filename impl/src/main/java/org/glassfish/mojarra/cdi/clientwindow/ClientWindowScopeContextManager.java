@@ -37,6 +37,7 @@ import jakarta.enterprise.inject.spi.BeanManager;
 import jakarta.enterprise.inject.spi.PassivationCapable;
 import jakarta.faces.context.ExternalContext;
 import jakarta.faces.context.FacesContext;
+import jakarta.faces.lifecycle.ClientWindow;
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpSessionEvent;
 
@@ -62,7 +63,25 @@ public class ClientWindowScopeContextManager {
         FacesContext facesContext = FacesContext.getCurrentInstance();
         beanManager = getCdiBeanManager(facesContext);
         distributable = MojarraContextParam.ENABLE_DISTRIBUTABLE.isEnabled(facesContext);
-        numberOfClientWindows = FacesContextParam.NUMBER_OF_CLIENT_WINDOWS.getInt(facesContext);
+        numberOfClientWindows = getNumberOfClientWindows(facesContext);
+    }
+
+    /**
+     * @param facesContext the involved faces context
+     * @return the value of {@code jakarta.faces.NUMBER_OF_CLIENT_WINDOWS}, or its default when it is not a positive number
+     */
+    public static int getNumberOfClientWindows(FacesContext facesContext) {
+        int numberOfClientWindows = FacesContextParam.NUMBER_OF_CLIENT_WINDOWS.getInt(facesContext);
+
+        if (numberOfClientWindows > 0) {
+            return numberOfClientWindows;
+        }
+
+        if (LOGGER.isLoggable(Level.WARNING)) {
+            LOGGER.log(Level.WARNING, "Unable to set number of client windows.  Defaulting to {0}", ClientWindow.NUMBER_OF_CLIENT_WINDOWS_DEFAULT_VALUE);
+        }
+
+        return ClientWindow.NUMBER_OF_CLIENT_WINDOWS_DEFAULT_VALUE;
     }
 
     /**

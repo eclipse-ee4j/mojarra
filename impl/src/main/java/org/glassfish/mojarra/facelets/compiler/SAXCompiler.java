@@ -378,11 +378,10 @@ public final class SAXCompiler extends Compiler {
     protected FaceletHandler doCompile(CompilationManager mngr, CompilationHandler handler, URL src, String alias) throws IOException {
 
         FacesContext context = FacesContext.getCurrentInstance();
-        String encoding = getEncoding(context);
         CRC32 sourceFingerprint = new CRC32();
         try (InputStream is = new BufferedInputStream(new CheckedInputStream(src.openStream(), sourceFingerprint), 1024);) {
 
-            writeXmlDecl(is, encoding, mngr);
+            writeXmlDecl(is, RIConstants.CHAR_ENCODING, mngr);
             SAXParser parser = createSAXParser(handler, context);
             parser.parse(is, handler);
         }
@@ -396,23 +395,13 @@ public final class SAXCompiler extends Compiler {
             throw e;
         }
         FaceletHandler result = new EncodingHandler(
-            mngr.createFaceletHandler(), encoding, mngr.getCompilationMessageHolder(), mngr.isUnreproducibleBuild(),
+            mngr.createFaceletHandler(), mngr.getCompilationMessageHolder(), mngr.isUnreproducibleBuild(),
             (int) sourceFingerprint.getValue()
         );
         mngr.setCompilationMessageHolder(null);
 
         return result;
 
-    }
-
-    private String getEncoding(FacesContext context) {
-        String encodingFromRequest = null;
-
-        if (context != null) {
-            encodingFromRequest = context.getExternalContext().getRequestCharacterEncoding();
-        }
-
-        return encodingFromRequest != null ? encodingFromRequest : RIConstants.CHAR_ENCODING;
     }
 
     protected static void writeXmlDecl(InputStream is, String encoding, CompilationManager mngr) throws IOException {

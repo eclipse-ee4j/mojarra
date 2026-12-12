@@ -23,6 +23,7 @@ import static jakarta.faces.application.ProjectStage.Development;
 import static jakarta.faces.application.ViewVisitOption.RETURN_AS_MINIMAL_IMPLICIT_OUTCOME;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
+import static java.util.Collections.emptySet;
 import static java.util.logging.Level.FINE;
 import static java.util.logging.Level.SEVERE;
 import static org.glassfish.mojarra.RIConstants.FACES_CONFIG_VERSION;
@@ -166,6 +167,8 @@ public class ApplicationAssociate {
     private final long timeOfInstantiation;
 
     private Map<String, List<String>> resourceLibraryContracts;
+
+    private Set<String> availableResourceLibraryContracts = emptySet();
 
     private final Map<String, ApplicationResourceBundle> resourceBundles = new HashMap<>();
 
@@ -337,6 +340,21 @@ public class ApplicationAssociate {
     // application configuration resources
     public Map<String, List<String>> getResourceLibraryContracts() {
         return resourceLibraryContracts;
+    }
+
+    /**
+     * @param contracts the names of all resource library contracts found in the web app and on the classpath
+     */
+    public void setAvailableResourceLibraryContracts(Set<String> contracts) {
+        availableResourceLibraryContracts = Set.copyOf(contracts);
+    }
+
+    /**
+     * @param contract the resource library contract name
+     * @return whether the resource library contract is found in the web app or on the classpath
+     */
+    public boolean isAvailableResourceLibraryContract(String contract) {
+        return availableResourceLibraryContracts.contains(contract);
     }
 
     public void setResourceManager(ResourceManager resourceManager) {

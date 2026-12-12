@@ -104,6 +104,8 @@ public final class ResourceLibraryContracts {
             }
         }
 
+        associate.setAvailableResourceLibraryContracts(foundContracts);
+
         if (foundContracts.isEmpty()) {
             return;
         }

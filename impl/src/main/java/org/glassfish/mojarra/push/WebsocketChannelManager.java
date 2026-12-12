@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.Serializable;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -40,6 +41,8 @@ import jakarta.faces.push.Push;
 import jakarta.faces.view.ViewScoped;
 import jakarta.inject.Inject;
 import jakarta.servlet.http.HttpSession;
+
+import org.glassfish.mojarra.config.MojarraContextParam;
 
 /**
  * <p class="changed_added_2_3">
@@ -159,7 +162,7 @@ public class WebsocketChannelManager implements Serializable {
             socketUsers.addChannelId(sessionUsers.get(user), channel, channelId);
         }
 
-        socketSessions.register(channelId);
+        socketSessions.register(channel, channelId);
 
         if (targetScope != APPLICATION_SCOPE) {
             registerChannelIdInSession(context, channelId); // Session and view scoped channels may only be connected to by the owning HTTP session.
@@ -177,10 +180,37 @@ public class WebsocketChannelManager implements Serializable {
 
             if (channelIds == null) {
                 channelIds = new CopyOnWriteArraySet<>();
+                channelIds.add(channelId);
                 httpSession.setAttribute(SESSION_SCOPE_CHANNEL_IDS, channelIds);
             }
+            else if (channelIds.add(channelId)) {
+                markChangedForReplication(context, httpSession, channelIds);
+            }
+        }
+    }
 
-            channelIds.add(channelId);
+    private static void deregisterChannelIdsInSession(FacesContext context, Collection<String> channelIds) {
+        if (context == null || channelIds.isEmpty()) {
+            return; // Without a request, the session is going away as a whole.
+        }
+
+        HttpSession httpSession = (HttpSession) context.getExternalContext().getSession(false);
+
+        if (httpSession != null) {
+            synchronized (httpSession) {
+                @SuppressWarnings("unchecked")
+                Set<String> sessionChannelIds = (Set<String>) httpSession.getAttribute(SESSION_SCOPE_CHANNEL_IDS);
+
+                if (sessionChannelIds != null && sessionChannelIds.removeAll(channelIds)) {
+                    markChangedForReplication(context, httpSession, sessionChannelIds);
+                }
+            }
+        }
+    }
+
+    private static void markChangedForReplication(FacesContext context, HttpSession httpSession, Set<String> channelIds) {
+        if (MojarraContextParam.ENABLE_DISTRIBUTABLE.isEnabled(context)) {
+            httpSession.setAttribute(SESSION_SCOPE_CHANNEL_IDS, channelIds);
         }
     }
 
@@ -219,6 +249,7 @@ public class WebsocketChannelManager implements Serializable {
         @PreDestroy
         protected void deregisterViewScope() {
             WebsocketSessionManager.getInstance().deregister(viewScope.values());
+            deregisterChannelIdsInSession(FacesContext.getCurrentInstance(), viewScope.values());
         }
 
     }
@@ -314,8 +345,8 @@ public class WebsocketChannelManager implements Serializable {
         // Below awkwardness is because WebsocketChannelManager can't be injected in WebsocketSessionManager (CDI session scope
         // is not necessarily active during WS session). So it can't just ask us for channel IDs and we have to tell it.
         // And, for application scope IDs we make sure they're re-registered after server restart/failover.
-        socketSessions.register(sessionScope.values());
-        socketSessions.register(APPLICATION_SCOPE.values());
+        socketSessions.register(sessionScope);
+        socketSessions.register(APPLICATION_SCOPE);
     }
 
 }
