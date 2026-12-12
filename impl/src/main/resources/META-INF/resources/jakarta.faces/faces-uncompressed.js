@@ -1569,8 +1569,7 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                     var docBody = document.getElementsByTagName("body")[0];
 
                     if (/< *body[^>]*>/i.test(src)) { // replace body tag
-                        var newHtml = document.createElement("html");
-                        newHtml.innerHTML = src;
+                        var newHtml = document.importNode(new DOMParser().parseFromString(src, "text/html").documentElement, true);
                         var newBody = newHtml.getElementsByTagName("body")[0];
                         if (!newBody) {
                             throw new Error("Can't find body tag in returned document.");
