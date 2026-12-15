@@ -19,6 +19,7 @@ package com.sun.faces.context;
 import java.util.Enumeration;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.function.Function;
 
 import com.sun.faces.util.Util;
 
@@ -87,6 +88,50 @@ public class ApplicationMap extends BaseContextMap<Object> {
     @Override
     public boolean containsKey(Object key) {
         return servletContext.getAttribute(key.toString()) != null;
+    }
+
+    /**
+     * Atomic with respect to the other invocations of {@link #putIfAbsent(String, Object)} and
+     * {@link #computeIfAbsent(String, Function)} on the application map of the same web application, as the check and the
+     * put happen while holding the lock of the {@link ServletContext}. The default implementation of {@link Map} is a
+     * plain check-then-act.
+     */
+    @Override
+    public Object putIfAbsent(String key, Object value) {
+        Util.notNull("key", key);
+        synchronized (servletContext) {
+            Object current = servletContext.getAttribute(key);
+            if (current == null) {
+                servletContext.setAttribute(key, value);
+            }
+            return current;
+        }
+    }
+
+    /**
+     * Atomic with respect to the other invocations of {@link #putIfAbsent(String, Object)} and
+     * {@link #computeIfAbsent(String, Function)} on the application map of the same web application, as the check and the
+     * put happen while holding the lock of the {@link ServletContext}. The mapping function is invoked while holding that
+     * lock: it may access other keys of this map, but it must not wait for another thread which needs that lock.
+     */
+    @Override
+    public Object computeIfAbsent(String key, Function<? super String, ?> mappingFunction) {
+        Util.notNull("key", key);
+        Util.notNull("mappingFunction", mappingFunction);
+        Object current = servletContext.getAttribute(key);
+        if (current != null) {
+            return current;
+        }
+        synchronized (servletContext) {
+            current = servletContext.getAttribute(key);
+            if (current == null) {
+                current = mappingFunction.apply(key);
+                if (current != null) {
+                    servletContext.setAttribute(key, current);
+                }
+            }
+            return current;
+        }
     }
 
     @Override

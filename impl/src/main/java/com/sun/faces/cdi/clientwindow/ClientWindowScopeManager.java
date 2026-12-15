@@ -65,10 +65,7 @@ public class ClientWindowScopeManager implements HttpSessionListener {
      * @return our instance
      */
     public static ClientWindowScopeManager getInstance(FacesContext facesContext) {
-        if (!facesContext.getExternalContext().getApplicationMap().containsKey(CLIENT_WINDOW_SCOPE_MANAGER)) {
-            facesContext.getExternalContext().getApplicationMap().put(CLIENT_WINDOW_SCOPE_MANAGER, new ClientWindowScopeManager());
-        }
-        return (ClientWindowScopeManager) facesContext.getExternalContext().getApplicationMap().get(CLIENT_WINDOW_SCOPE_MANAGER);
+        return (ClientWindowScopeManager) facesContext.getExternalContext().getApplicationMap().computeIfAbsent(CLIENT_WINDOW_SCOPE_MANAGER, key -> new ClientWindowScopeManager());
     }
 
     /**

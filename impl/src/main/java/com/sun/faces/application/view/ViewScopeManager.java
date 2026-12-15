@@ -233,10 +233,7 @@ public class ViewScopeManager implements HttpSessionListener, ViewMapListener {
      * @return our instance.
      */
     public static ViewScopeManager getInstance(FacesContext facesContext) {
-        if (!facesContext.getExternalContext().getApplicationMap().containsKey(VIEW_SCOPE_MANAGER)) {
-            facesContext.getExternalContext().getApplicationMap().put(VIEW_SCOPE_MANAGER, new ViewScopeManager());
-        }
-        return (ViewScopeManager) facesContext.getExternalContext().getApplicationMap().get(VIEW_SCOPE_MANAGER);
+        return (ViewScopeManager) facesContext.getExternalContext().getApplicationMap().computeIfAbsent(VIEW_SCOPE_MANAGER, key -> new ViewScopeManager());
     }
 
     /**
