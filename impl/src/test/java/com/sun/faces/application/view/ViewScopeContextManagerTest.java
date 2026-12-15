@@ -186,6 +186,7 @@ public class ViewScopeContextManagerTest {
     private static Bean<Object> mockContextual(CountDownLatch created) {
         Bean<Object> contextual = mock(Bean.class, withSettings().extraInterfaces(PassivationCapable.class));
         when(((PassivationCapable) contextual).getId()).thenReturn("bean");
+        when(contextual.getBeanClass()).thenAnswer(invocation -> Object.class); // as every Bean, it has a bean class
         when(contextual.create(any())).thenAnswer(invocation -> {
             created.countDown();
             created.await(RUN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
