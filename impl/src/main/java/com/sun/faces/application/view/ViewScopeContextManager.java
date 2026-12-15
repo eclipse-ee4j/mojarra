@@ -18,11 +18,12 @@
 package com.sun.faces.application.view;
 
 import static com.sun.faces.application.view.ViewScopeManager.VIEW_MAP_ID;
+import static com.sun.faces.cdi.CdiUtils.getBeanName;
 import static com.sun.faces.cdi.CdiUtils.getBeanReference;
+import static com.sun.faces.cdi.CdiUtils.getDefaultBeanName;
 import static com.sun.faces.config.WebConfiguration.BooleanWebContextInitParameter.EnableDistributable;
 import static com.sun.faces.context.SessionMap.getMutex;
 import static com.sun.faces.util.Util.getCdiBeanManager;
-import static java.util.Locale.ROOT;
 import static java.util.logging.Level.FINEST;
 import static java.util.logging.Level.WARNING;
 
@@ -37,12 +38,12 @@ import com.sun.faces.util.FacesLogger;
 
 import jakarta.enterprise.context.spi.Contextual;
 import jakarta.enterprise.context.spi.CreationalContext;
+import jakarta.enterprise.inject.spi.Bean;
 import jakarta.enterprise.inject.spi.BeanManager;
 import jakarta.enterprise.inject.spi.PassivationCapable;
 import jakarta.faces.component.UIViewRoot;
 import jakarta.faces.context.ExternalContext;
 import jakarta.faces.context.FacesContext;
-import jakarta.inject.Named;
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpSessionEvent;
 
@@ -134,7 +135,7 @@ public class ViewScopeContextManager {
         T contextualInstance = contextual.create(creational);
 
         if (contextualInstance != null) {
-            String name = getName(contextualInstance);
+            String name = contextual instanceof Bean ? getBeanName((Bean<?>) contextual) : getDefaultBeanName(contextualInstance.getClass());
             facesContext.getViewRoot().getViewMap(true).put(name, contextualInstance);
             String passivationCapableId = ((PassivationCapable) contextual).getId();
 
@@ -316,22 +317,6 @@ public class ViewScopeContextManager {
         }
     }
 
-    /**
-     * Get the name of the bean for the given object.
-     *
-     * @param instance the object.
-     * @return the name.
-     */
-    private String getName(Object instance) {
-        String name = instance.getClass().getSimpleName().substring(0, 1).toLowerCase(ROOT) + instance.getClass().getSimpleName().substring(1);
-
-        Named named = instance.getClass().getAnnotation(Named.class);
-        if (named != null && named.value() != null && !named.value().trim().equals("")) {
-            name = named.value();
-        }
-
-        return name;
-    }
 
     /**
      * Called when a session destroyed.
