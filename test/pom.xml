@@ -126,10 +126,12 @@
         <!-- Extra raw <context-param> XML filtered into perf web.xml; default empty. Here (not perf) so server profiles can inject server-specific params (e.g. wildfly-myfaces sets WAR_BUNDLES_JSF_IMPL). -->
         <webapp.additionalContextParams></webapp.additionalContextParams>
 
-        <!-- Max heap aligned across every server profile (consumed by the server profiles below) so the
-             cross-server comparison is apples-to-apples. The webapp context-param knobs live in perf/pom.xml. -->
+        <!-- Heap aligned across every server profile (consumed by the server profiles below) so the
+             cross-server comparison is apples-to-apples. Min heap = max heap so that no heap resize happens during
+             the measurements (GlassFish and Payara only take glassfish.maxHeapSize, so they keep the max heap only).
+             The webapp context-param knobs live in perf/pom.xml. -->
         <perf.heapSize>1g</perf.heapSize>
-        <perf.jvmArguments>-Xmx${perf.heapSize}</perf.jvmArguments>
+        <perf.jvmArguments>-Xms${perf.heapSize} -Xmx${perf.heapSize}</perf.jvmArguments>
     </properties>
 
     <dependencyManagement>
