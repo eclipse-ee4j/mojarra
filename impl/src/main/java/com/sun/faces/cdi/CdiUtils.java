@@ -409,18 +409,50 @@ public final class CdiUtils {
         }
     }
 
-    private static String getBeanName(Bean<?> bean) {
+    /**
+     * Returns the name of the given bean: {@link Bean#getName()}, which also honors a <code>&#64;Named</code> declared on a
+     * stereotype, otherwise the default name of {@link Bean#getBeanClass()}, see {@link #getDefaultBeanName(Class)}.
+     *
+     * @param bean the bean.
+     * @return the name of the given bean.
+     */
+    public static String getBeanName(Bean<?> bean) {
         String name = bean.getName();
 
         if (name != null) {
             return name;
         }
 
-        String className = bean.getBeanClass().getSimpleName();
+        return getDefaultBeanName(bean.getBeanClass());
+    }
 
-        return new StringBuilder()
-            .append(Character.toLowerCase(className.charAt(0)))
-            .append(className.substring(1))
+    /**
+     * Returns the default name of a bean of the given class: the simple name of its first non-synthetic class, with its
+     * first character in lower case. The class of a bean instance can be a synthetic subclass which the CDI implementation
+     * generated for interceptors or decorators, such as <code>Test$Proxy$_$$_WeldSubclass</code>; the declared bean class
+     * is the first non-synthetic class above it.
+     *
+     * @param type the class of the bean, or of a bean instance.
+     * @return the default name of a bean of the given class.
+     */
+    public static String getDefaultBeanName(Class<?> type) {
+        Class<?> beanClass = type;
+
+        while (beanClass.isSynthetic() && beanClass.getSuperclass() != null) {
+            beanClass = beanClass.getSuperclass();
+        }
+
+        String simpleName = beanClass.getSimpleName();
+
+        if (simpleName.isEmpty()) {
+            return simpleName;
+        }
+
+        int firstCodePoint = simpleName.codePointAt(0);
+
+        return new StringBuilder(simpleName.length())
+            .appendCodePoint(Character.toLowerCase(firstCodePoint))
+            .append(simpleName, Character.charCount(firstCodePoint), simpleName.length())
             .toString();
     }
 
