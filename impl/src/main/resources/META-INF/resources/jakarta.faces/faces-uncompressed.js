@@ -1118,7 +1118,7 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
             // Create the internal queue
             let queue = [];
 
-            // the amount of space at the front of the queue, initialised to zero
+            // the amount of space at the front of the queue, initialized to zero
             let queueSpace = 0;
 
             /** Returns the size of this Queue. The size of a Queue is equal to the number
