@@ -801,9 +801,7 @@
                                             <directory>${project.basedir}/../base/src/test/resources/arquillian/liberty</directory>
                                             <includes>
                                                 <include>server.xml</include> <!-- server.xml enables facesContainer-4.1 to run bundled Mojarra. -->
-                                                <include>jvm.options</include> <!-- aligned -Xmx; filtered from ${perf.jvmArguments}. -->
                                             </includes>
-                                            <filtering>true</filtering> <!-- interpolate ${perf.jvmArguments} in jvm.options. -->
                                         </resource>
                                     </resources>
                                     <overwrite>true</overwrite>
@@ -817,6 +815,7 @@
                         <configuration>
                             <systemPropertyVariables>
                                 <arquillian.launch>liberty</arquillian.launch>
+                                <perf.jvmArguments>${perf.jvmArguments}</perf.jvmArguments>
                             </systemPropertyVariables>
                         </configuration>
                     </plugin>
@@ -1458,9 +1457,7 @@
                                             <directory>${project.basedir}/../base/src/test/resources/arquillian/liberty</directory>
                                             <includes>
                                                 <include>server.xml</include>
-                                                <include>jvm.options</include>
                                             </includes>
-                                            <filtering>true</filtering>
                                         </resource>
                                     </resources>
                                     <overwrite>true</overwrite>
@@ -1474,6 +1471,7 @@
                         <configuration>
                             <systemPropertyVariables>
                                 <arquillian.launch>liberty</arquillian.launch>
+                                <perf.jvmArguments>${perf.jvmArguments}</perf.jvmArguments>
                             </systemPropertyVariables>
                         </configuration>
                     </plugin>

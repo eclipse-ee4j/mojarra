@@ -29,6 +29,7 @@
     <container qualifier="liberty">
         <configuration>
             <property name="wlpHome">target/wlp</property>
+            <property name="javaVmArguments">${perf.jvmArguments}</property>
         </configuration>
     </container>
 
