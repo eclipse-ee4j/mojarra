@@ -22,7 +22,6 @@ import static com.sun.faces.cdi.CdiUtils.getBeanName;
 import static com.sun.faces.cdi.CdiUtils.getBeanReference;
 import static com.sun.faces.cdi.CdiUtils.getDefaultBeanName;
 import static com.sun.faces.config.WebConfiguration.BooleanWebContextInitParameter.EnableDistributable;
-import static com.sun.faces.context.SessionMap.getMutex;
 import static com.sun.faces.util.Util.getCdiBeanManager;
 import static java.util.logging.Level.FINEST;
 import static java.util.logging.Level.WARNING;
@@ -244,17 +243,11 @@ public class ViewScopeContextManager {
             Object session = externalContext.getSession(create);
 
             if (session != null) {
-                Map<Object, Map<String, ViewScopeContextObject>> activeViewScopeContexts = (Map<Object, Map<String, ViewScopeContextObject>>)
-                    sessionMap.get(ACTIVE_VIEW_CONTEXTS);
+                Map<Object, Map<String, ViewScopeContextObject>> activeViewScopeContexts = (Map<Object, Map<String, ViewScopeContextObject>>) (create
+                    ? sessionMap.computeIfAbsent(ACTIVE_VIEW_CONTEXTS, key -> new ConcurrentHashMap<>())
+                    : sessionMap.get(ACTIVE_VIEW_CONTEXTS));
                 Map<String, Object> viewMap = facesContext.getViewRoot().getViewMap(false);
                 String viewMapId = (String) facesContext.getViewRoot().getTransientStateHelper().getTransient(VIEW_MAP_ID);
-
-                if (activeViewScopeContexts == null && create) {
-                    synchronized (getMutex(session)) {
-                        activeViewScopeContexts = new ConcurrentHashMap<>();
-                        sessionMap.put(ACTIVE_VIEW_CONTEXTS, activeViewScopeContexts);
-                    }
-                }
 
                 if (activeViewScopeContexts != null && viewMapId != null && create) {
                     synchronized (activeViewScopeContexts) {
