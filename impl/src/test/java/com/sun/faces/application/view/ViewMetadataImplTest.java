@@ -17,12 +17,26 @@
 package com.sun.faces.application.view;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.when;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+
+import jakarta.faces.component.UIComponent;
+import jakarta.faces.component.UIImportConstants;
+import jakarta.faces.component.UIViewRoot;
+import jakarta.faces.context.ExternalContext;
+import jakarta.faces.context.FacesContext;
 
 public class ViewMetadataImplTest {
 
@@ -113,6 +127,37 @@ public class ViewMetadataImplTest {
         Map<String, Object> constants = ViewMetadataImpl.collectConstants(Weekday.class.getName());
 
         assertThrows(IllegalArgumentException.class, () -> constants.get("CANEDAY"));
+    }
+
+    /**
+     * The constants of an <code>f:importConstants</code> are collected once per application, and are kept under its
+     * var, so that a later build of a view with the same <code>f:importConstants</code> reuses them.
+     *
+     * https://github.com/eclipse-ee4j/mojarra/pull/6225
+     */
+    @Test
+    public void importConstantsIfNecessaryCollectsConstantsOncePerVar() {
+        Map<String, Object> applicationMap = new HashMap<>();
+        ExternalContext externalContext = mock(ExternalContext.class);
+        when(externalContext.getApplicationMap()).thenReturn(applicationMap);
+        FacesContext context = mock(FacesContext.class);
+        when(context.getExternalContext()).thenReturn(externalContext);
+
+        UIImportConstants importConstants = mock(UIImportConstants.class);
+        when(importConstants.getType()).thenReturn(Weekday.class.getName());
+        UIComponent metadataFacet = mock(UIComponent.class);
+        when(metadataFacet.getChildren()).thenReturn(List.of(importConstants));
+        UIViewRoot root = mock(UIViewRoot.class);
+        when(root.getFacet(UIViewRoot.METADATA_FACET_NAME)).thenReturn(metadataFacet);
+
+        try (MockedStatic<ViewMetadataImpl> viewMetadata = mockStatic(ViewMetadataImpl.class, CALLS_REAL_METHODS)) {
+            ViewMetadataImpl.importConstantsIfNecessary(context, root);
+            Object constants = applicationMap.get("Weekday");
+            ViewMetadataImpl.importConstantsIfNecessary(context, root);
+
+            viewMetadata.verify(() -> ViewMetadataImpl.collectConstants(Weekday.class.getName()), times(1));
+            assertSame(constants, applicationMap.get("Weekday"));
+        }
     }
 
 }

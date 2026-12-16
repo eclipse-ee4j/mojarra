@@ -19,7 +19,6 @@ package com.sun.faces.cdi.clientwindow;
 
 import static com.sun.faces.config.WebConfiguration.BooleanWebContextInitParameter.EnableDistributable;
 import static com.sun.faces.config.WebConfiguration.WebContextInitParameter.NumberOfClientWindows;
-import static com.sun.faces.context.SessionMap.getMutex;
 import static com.sun.faces.util.Util.getCdiBeanManager;
 import static java.util.logging.Level.FINEST;
 
@@ -29,6 +28,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
@@ -59,6 +59,7 @@ public class ClientWindowScopeContextManager {
     private final BeanManager beanManager;
     private final boolean distributable;
     private final int numberOfClientWindows;
+    private final Function<String, Object> clientWindowContextsFactory;
 
     public ClientWindowScopeContextManager() {
         FacesContext facesContext = FacesContext.getCurrentInstance();
@@ -66,6 +67,7 @@ public class ClientWindowScopeContextManager {
         WebConfiguration webConfiguration = WebConfiguration.getInstance(facesContext.getExternalContext());
         distributable = webConfiguration.isOptionEnabled(EnableDistributable);
         numberOfClientWindows = parseNumberOfClientWindows(webConfiguration);
+        clientWindowContextsFactory = key -> Collections.synchronizedMap(new LRUMap<String, Object>(numberOfClientWindows));
     }
 
     /**
@@ -168,15 +170,10 @@ public class ClientWindowScopeContextManager {
             Object session = externalContext.getSession(create);
 
             if (session != null) {
-                Map<Object, Map<String, ClientWindowScopeContextObject>> clientWindowScopeContexts = (Map<Object, Map<String, ClientWindowScopeContextObject>>)
-                    sessionMap.get(CLIENT_WINDOW_CONTEXTS);
+                Map<Object, Map<String, ClientWindowScopeContextObject>> clientWindowScopeContexts = (Map<Object, Map<String, ClientWindowScopeContextObject>>) (create
+                    ? sessionMap.computeIfAbsent(CLIENT_WINDOW_CONTEXTS, clientWindowContextsFactory)
+                    : sessionMap.get(CLIENT_WINDOW_CONTEXTS));
                 String clientWindowId = getCurrentClientWindowId(facesContext);
-
-                if (clientWindowScopeContexts == null && create) {
-                    synchronized (getMutex(session)) {
-                        sessionMap.put(CLIENT_WINDOW_CONTEXTS, Collections.synchronizedMap(new LRUMap<String, Object>(numberOfClientWindows)));
-                    }
-                }
 
                 if (clientWindowScopeContexts != null && clientWindowId != null && create) {
                     Map<String, ClientWindowScopeContextObject> evictedContextMap = null;

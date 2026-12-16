@@ -152,7 +152,7 @@ public class ViewMetadataImpl extends ViewMetadata {
 
     // ----------------------------------------------------------------------------------------------- UIImportConstants
 
-    private static void importConstantsIfNecessary(FacesContext context, UIViewRoot root) {
+    static void importConstantsIfNecessary(FacesContext context, UIViewRoot root) {
         for (UIImportConstants importConstants : getImportConstants(root)) {
             String type = importConstants.getType();
 
@@ -168,11 +168,7 @@ public class ViewMetadataImpl extends ViewMetadata {
                 var = type.substring(Math.max(innerClass, outerClass) + 1);
             }
 
-            Map<String, Object> applicationMap = context.getExternalContext().getApplicationMap();
-
-            if (!applicationMap.containsKey(type)) {
-                applicationMap.putIfAbsent(var, collectConstants(type));
-            }
+            context.getExternalContext().getApplicationMap().computeIfAbsent(var, key -> collectConstants(type));
         }
     }
 
