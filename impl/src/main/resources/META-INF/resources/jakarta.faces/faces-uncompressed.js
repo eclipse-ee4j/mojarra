@@ -27,7 +27,7 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
       (faces.implversion && faces.implversion >= parseInt('#{applicationScope["com.sun.faces.mojarraVersion"].implversion}', 10)))) {
 
     // --- JS Lang --------------------------------------------------------------------
-    const UDEF = 'undefined';
+    const UDEF = "undefined";
     const EMPTY = "";
     const SPACE = " ";
     const FORM = "form";
@@ -109,11 +109,14 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
     const contains = function(stringOrArray,value) { return stringOrArray.indexOf(value) !== -1; }
 
     /**
-     * Find instance of passed String via getElementById.
+     * If the passed parameter is a string, return the result of document.getElementById().
+     * Otherwise, return the parameter itself.
+     * @param {Node|string} elementOrId dom element or the id of the element to retrieve
+     * @return {Element|Node} the dom element identified by the passed id, or the element itself if the passed parameter wasn't a string
      * @ignore
      */
     const getElemById = function getElemById( elementOrId ) {
-        return typeof elementOrId == 'string' ? document.getElementById(elementOrId) : elementOrId;
+        return typeof elementOrId === "string" ? document.getElementById(elementOrId) : elementOrId;
     };
 
     /**
@@ -554,7 +557,6 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
                 parseErrorText += "\n" + doc.documentElement.firstChild.nextSibling.firstChild.data;
             } else if (doc.getElementsByTagName("parsererror").length > 0) {
                 const parsererror = doc.getElementsByTagName("parsererror")[0];
-                // parseErrorText = getText(parsererror, true) + "\n";
                 parseErrorText = parsererror.textContent + "\n";
             } else if (doc.parseError && doc.parseError.errorCode !== 0) {
                 parseErrorText = PARSED_UNKNOWN_ERROR;
@@ -595,7 +597,7 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
 
         /**
          * Deletes node
-         * @param node
+         * @param {Element} node
          * @ignore
          */
         const deleteNode = function deleteNode(node) {
@@ -604,7 +606,7 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
 
         /**
          * Delete all nodes
-         * @param nodes array of node
+         * @param {Array<Element>} nodes array of node
          * @ignore
          */
         const deleteNodes = function deleteNodes( nodes ) {
@@ -614,7 +616,7 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
 
         /**
          * Deletes all children of a node
-         * @param node
+         * @param {Node} node
          * @ignore
          */
         const deleteChildren = function deleteChildren(node) {
@@ -1091,7 +1093,7 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
         /**
          * Eval the CDATA of the element.
          * Evaluate the parsed JavaScript code in a global context.
-         * @param element to eval
+         * @param {Node} element to eval
          * @ignore
          */
         const doEval = function doEval(element) {
@@ -1157,7 +1159,7 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
              * @ignore
              */
             this.dequeue = function dequeue() {
-                // initialise the element to return to be undefined
+                // initialize the element to return to be undefined
                 let element = undefined;
 
                 // check whether the queue is empty
@@ -1224,7 +1226,7 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
 
             /**
              * This function is called when the request/response interaction
-             * is complete.  If the return status code is successfull,
+             * is complete.  If the return status code is successful,
              * dequeue all requests from the queue that have completed.  If a
              * request has been found on the queue that has not been sent,
              * send the request.
@@ -2637,7 +2639,7 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
      * <p class="changed_added_2_2">Return the windowId of the window
      * in which the argument form is rendered.</p>
      *
-     * @param {DomNode} node Determine the nature of
+     * @param {Node} node Determine the nature of
      * the argument.  If not present, search for the windowId within
      * <code>document.forms</code>.  If present and the value is a
      * string, assume the string is a DOM id and get the element with
