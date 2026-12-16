@@ -261,14 +261,18 @@ public class UiIncludeRceIT extends BaseIT {
     }
 
     private void assertBlocked(String source) {
+        String body = source.replaceAll("(?s)<style.*?</style>", ""); // the error page of GlassFish starts with its stylesheet
         assertTrue(
             source.contains("Invalid path")
                 || source.contains("Not Found")
                 || source.contains("not within the application root")
                 || source.contains("must be a relative path")
-                || source.contains("is not a Facelet resource"),
+                || source.contains("is not a Facelet resource")
+                // GlassFish 8 shows only the root cause on its error page, not the "Invalid path" TagAttributeException wrapping it
+                || source.contains("Contract resources cannot be accessed this way")
+                || source.contains("Unknown protocol"),
             "Request should have been rejected, but page source was: "
-                + source.substring(0, Math.min(500, source.length()))
+                + body.substring(0, Math.min(500, body.length()))
         );
     }
 }
