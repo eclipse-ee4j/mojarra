@@ -152,7 +152,7 @@ public class ViewMetadataImpl extends ViewMetadata {
 
     // ----------------------------------------------------------------------------------------------- UIImportConstants
 
-    private static void importConstantsIfNecessary(FacesContext context, UIViewRoot root) {
+    static void importConstantsIfNecessary(FacesContext context, UIViewRoot root) {
         for (UIImportConstants importConstants : getImportConstants(root)) {
             String type = importConstants.getType();
 
