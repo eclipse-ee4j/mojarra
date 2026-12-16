@@ -31,6 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
+import java.util.function.Function;
 
 import com.sun.faces.config.WebConfiguration;
 import com.sun.faces.util.FacesLogger;
@@ -58,6 +59,7 @@ public class ClientWindowScopeContextManager {
     private final BeanManager beanManager;
     private final boolean distributable;
     private final int numberOfClientWindows;
+    private final Function<String, Object> clientWindowContextsFactory;
 
     public ClientWindowScopeContextManager() {
         FacesContext facesContext = FacesContext.getCurrentInstance();
@@ -65,6 +67,7 @@ public class ClientWindowScopeContextManager {
         WebConfiguration webConfiguration = WebConfiguration.getInstance(facesContext.getExternalContext());
         distributable = webConfiguration.isOptionEnabled(EnableDistributable);
         numberOfClientWindows = parseNumberOfClientWindows(webConfiguration);
+        clientWindowContextsFactory = key -> Collections.synchronizedMap(new LRUMap<String, Object>(numberOfClientWindows));
     }
 
     /**
@@ -168,7 +171,7 @@ public class ClientWindowScopeContextManager {
 
             if (session != null) {
                 Map<Object, Map<String, ClientWindowScopeContextObject>> clientWindowScopeContexts = (Map<Object, Map<String, ClientWindowScopeContextObject>>) (create
-                    ? sessionMap.computeIfAbsent(CLIENT_WINDOW_CONTEXTS, key -> Collections.synchronizedMap(new LRUMap<String, Object>(numberOfClientWindows)))
+                    ? sessionMap.computeIfAbsent(CLIENT_WINDOW_CONTEXTS, clientWindowContextsFactory)
                     : sessionMap.get(CLIENT_WINDOW_CONTEXTS));
                 String clientWindowId = getCurrentClientWindowId(facesContext);
 

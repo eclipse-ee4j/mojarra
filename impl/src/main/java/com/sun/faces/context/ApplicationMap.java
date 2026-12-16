@@ -99,8 +99,12 @@ public class ApplicationMap extends BaseContextMap<Object> {
     @Override
     public Object putIfAbsent(String key, Object value) {
         Util.notNull("key", key);
+        Object current = servletContext.getAttribute(key);
+        if (current != null) {
+            return current;
+        }
         synchronized (servletContext) {
-            Object current = servletContext.getAttribute(key);
+            current = servletContext.getAttribute(key);
             if (current == null) {
                 servletContext.setAttribute(key, value);
             }

@@ -16,7 +16,6 @@
 
 package com.sun.faces.flow;
 
-import static com.sun.faces.context.SessionMap.getMutex;
 import static java.util.logging.Level.WARNING;
 
 import java.io.Serializable;
@@ -505,18 +504,8 @@ public class FlowHandlerImpl extends FlowHandler {
 
     @SuppressWarnings("unchecked")
     private Map<String, Boolean> getClientWindowIdsWithFlowStack(ExternalContext extContext) {
-        Map<String, Object> sessionMap = extContext.getSessionMap();
-
-        synchronized (getMutex(extContext.getSession(true))) {
-            Map<String, Boolean> clientWindowIds = (Map<String, Boolean>) sessionMap.get(CLIENT_WINDOW_IDS_WITH_FLOW_STACK);
-
-            if (clientWindowIds == null) {
-                clientWindowIds = new LRUMap<>(getNumberOfClientWindows(extContext));
-                sessionMap.put(CLIENT_WINDOW_IDS_WITH_FLOW_STACK, clientWindowIds);
-            }
-
-            return clientWindowIds;
-        }
+        return (Map<String, Boolean>) extContext.getSessionMap().computeIfAbsent(CLIENT_WINDOW_IDS_WITH_FLOW_STACK,
+            key -> new LRUMap<String, Boolean>(getNumberOfClientWindows(extContext)));
     }
 
     private int getNumberOfClientWindows(ExternalContext extContext) {
