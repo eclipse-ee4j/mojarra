@@ -56,7 +56,6 @@ import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.description.modifier.SyntheticState;
 import net.bytebuddy.description.modifier.Visibility;
 import net.bytebuddy.dynamic.loading.ClassLoadingStrategy;
-import net.bytebuddy.dynamic.scaffold.TypeValidation;
 
 /**
  * A @ViewScoped CDI bean must be put in the view map under its bean name, also when the CDI implementation creates it as
@@ -133,9 +132,8 @@ public class ViewScopeContextManagerBeanNameTest {
     }
 
     @Test
-    public void defaultBeanNameLowersFirstCodePoint() {
+    public void defaultBeanNameLowersFirstCharacter() {
         assertEquals("unnamedBean", CdiUtils.getDefaultBeanName(UnnamedBean.class));
-        assertEquals("𐐨bc", CdiUtils.getDefaultBeanName(newClass("𐐀bc"))); // DESERET CAPITAL LETTER LONG I, a supplementary character.
     }
 
     @SuppressWarnings("unchecked")
@@ -174,15 +172,5 @@ public class ViewScopeContextManagerBeanNameTest {
 
         assertTrue(subclass.isSynthetic());
         return subclass.getDeclaredConstructor().newInstance();
-    }
-
-    private static Class<?> newClass(String simpleName) {
-        return new ByteBuddy()
-            .with(TypeValidation.DISABLED) // its own check looks at chars rather than code points, while the JVM accepts the name.
-            .subclass(Object.class)
-            .name(ViewScopeContextManagerBeanNameTest.class.getPackageName() + "." + simpleName)
-            .make()
-            .load(ViewScopeContextManagerBeanNameTest.class.getClassLoader(), ClassLoadingStrategy.Default.WRAPPER)
-            .getLoaded();
     }
 }

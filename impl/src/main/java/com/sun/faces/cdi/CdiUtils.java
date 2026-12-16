@@ -444,15 +444,9 @@ public final class CdiUtils {
 
         String simpleName = beanClass.getSimpleName();
 
-        if (simpleName.isEmpty()) {
-            return simpleName;
-        }
-
-        int firstCodePoint = simpleName.codePointAt(0);
-
-        return new StringBuilder(simpleName.length())
-            .appendCodePoint(Character.toLowerCase(firstCodePoint))
-            .append(simpleName, Character.charCount(firstCodePoint), simpleName.length())
+        return new StringBuilder()
+            .append(Character.toLowerCase(simpleName.charAt(0)))
+            .append(simpleName.substring(1))
             .toString();
     }
 
