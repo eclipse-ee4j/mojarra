@@ -151,6 +151,10 @@ describe("faces.ajax.request: argument validation", () => {
         expect(() => ajax().request(true, null)).toThrow("faces.ajax.request: source must be object or string");
     });
 
+    test("throws when source is an id which is not in the document", () => {
+        expect(() => ajax().request("nonexistent", null)).toThrow("faces.ajax.request: source element not found: nonexistent");
+    });
+
     test("accepts source as DOM element", () => {
         expect(() => ajax().request(button, null)).not.toThrow();
     });

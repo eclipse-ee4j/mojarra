@@ -1881,7 +1881,6 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
                     throw new Error("faces.ajax.request: source must be object or string");
                 }
 
-                // validate the element: an id which is not in the document
                 if ( !element ) throw new Error("faces.ajax.request: source element not found: " + source);
 
                 // attempt to handle case of name unset
@@ -2009,7 +2008,6 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
 
                 const delayValue = typeof options.delay === "number" ? options.delay : parseInt(options.delay);
 
-                // only a value which is not already a number must convert to a valid one
                 if (!explicitlyDoNotDelay && typeof options.delay !== "number" && Number.isNaN(delayValue)) {
                     throw new Error('invalid value for delay option: ' + options.delay);
                 }
