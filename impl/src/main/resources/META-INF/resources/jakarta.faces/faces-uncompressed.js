@@ -1881,6 +1881,9 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
                     throw new Error("faces.ajax.request: source must be object or string");
                 }
 
+                // validate the element: an id which is not in the document
+                if ( !element ) throw new Error("faces.ajax.request: source element not found: " + source);
+
                 // attempt to handle case of name unset
                 // this might be true in a badly written composite component
                 if (!element.name) {
@@ -2002,18 +2005,13 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
                 }
 
                 // delay value for request execution
-                const explicitlyDoNotDelay =    ((typeof options.delay == 'undefined') || (typeof options.delay == 'string') &&
-                                                (options.delay.toLowerCase() === 'none'));
-                let delayValue;
-                if (typeof options.delay == 'number') {
-                    delayValue = options.delay;
-                } else  {
-                    const converted = parseInt(options.delay);
+                const explicitlyDoNotDelay = typeof options.delay === UDEF || typeof options.delay === "string" && options.delay.toLowerCase() === "none";
 
-                    if (!explicitlyDoNotDelay && isNaN(converted)) {
-                        throw new Error('invalid value for delay option: ' + options.delay);
-                    }
-                    delayValue = converted;
+                const delayValue = typeof options.delay === "number" ? options.delay : parseInt(options.delay);
+
+                // only a value which is not already a number must convert to a valid one
+                if (!explicitlyDoNotDelay && typeof options.delay !== "number" && Number.isNaN(delayValue)) {
+                    throw new Error('invalid value for delay option: ' + options.delay);
                 }
 
                 // check the "execute" ids to see if any include an input of type "file"
@@ -2027,17 +2025,15 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
                     for ( const id of ids ) {
                         const elem = document.getElementById(id);
                         if (elem) {
-                            if (elem.nodeType === Node.ELEMENT_NODE) {
-                                if ( elem.hasAttribute("type") ) {
-                                    if (elem.getAttribute("type") === "file") {
-                                        context.includesInputFile = true;
-                                        break;
-                                    }
-                                } else {
-                                    if (hasInputFileControl(elem)) {
-                                        context.includesInputFile = true;
-                                        break;
-                                    }
+                            if ( elem.hasAttribute("type") ) {
+                                if (elem.getAttribute("type") === "file") {
+                                    context.includesInputFile = true;
+                                    break;
+                                }
+                            } else {
+                                if (hasInputFileControl(elem)) {
+                                    context.includesInputFile = true;
+                                    break;
                                 }
                             }
                         }
