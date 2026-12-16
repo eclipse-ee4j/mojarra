@@ -157,6 +157,7 @@ class ViewScopeContextManagerSessionTest {
     private Bean<String> passivationCapableBean() {
         Bean<String> bean = mock(Bean.class, withSettings().extraInterfaces(PassivationCapable.class));
         when(((PassivationCapable) bean).getId()).thenReturn("bean1");
+        doReturn(String.class).when(bean).getBeanClass();
         doReturn(bean).when(beanManager).getPassivationCapableBean("bean1");
         return bean;
     }

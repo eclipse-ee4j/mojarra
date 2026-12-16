@@ -1108,7 +1108,7 @@ export const ajax = (function() {
         // Create the internal queue
         let queue: AjaxRequest[] = [];
 
-        // the amount of space at the front of the queue, initialised to zero
+        // the amount of space at the front of the queue, initialized to zero
         let queueSpace = 0;
 
         return {
@@ -1825,7 +1825,7 @@ export const ajax = (function() {
             }
 
             if (!element) {
-                throw new Error("faces.ajax.request: source not set");
+                throw new Error("faces.ajax.request: source element not found: " + source);
             }
 
             // attempt to handle case of name unset
@@ -1950,19 +1950,12 @@ export const ajax = (function() {
             }
 
             // delay value for request execution
-            const explicitlyDoNotDelay = ((typeof opts.delay == "undefined") || (typeof opts.delay == "string") &&
-                    ((opts.delay as string).toLowerCase() === "none"));
-            let delayValue: number;
-            if (typeof opts.delay == "number") {
-                delayValue = opts.delay;
-            }
-            else {
-                const converted = parseInt(opts.delay as unknown as string);
+            const explicitlyDoNotDelay = typeof opts.delay === "undefined" || typeof opts.delay === "string" && opts.delay.toLowerCase() === "none";
 
-                if (!explicitlyDoNotDelay && isNaN(converted)) {
-                    throw new Error("invalid value for delay option: " + opts.delay);
-                }
-                delayValue = converted;
+            const delayValue = typeof opts.delay === "number" ? opts.delay : parseInt(opts.delay as unknown as string);
+
+            if (!explicitlyDoNotDelay && typeof opts.delay !== "number" && Number.isNaN(delayValue)) {
+                throw new Error("invalid value for delay option: " + opts.delay);
             }
 
             // check the "execute" ids to see if any include an input of type "file"
@@ -1976,18 +1969,16 @@ export const ajax = (function() {
                 for (const id of ids) {
                     const elem = document.getElementById(id);
                     if (elem) {
-                        if (elem.nodeType === Node.ELEMENT_NODE) {
-                            if (elem.hasAttribute("type")) {
-                                if (elem.getAttribute("type") === "file") {
-                                    context.includesInputFile = true;
-                                    break;
-                                }
+                        if (elem.hasAttribute("type")) {
+                            if (elem.getAttribute("type") === "file") {
+                                context.includesInputFile = true;
+                                break;
                             }
-                            else {
-                                if (hasInputFileControl(elem as HTMLFormElement)) {
-                                    context.includesInputFile = true;
-                                    break;
-                                }
+                        }
+                        else {
+                            if (hasInputFileControl(elem as HTMLFormElement)) {
+                                context.includesInputFile = true;
+                                break;
                             }
                         }
                     }

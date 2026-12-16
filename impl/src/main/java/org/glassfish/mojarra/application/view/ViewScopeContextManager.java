@@ -18,12 +18,12 @@
 
 package org.glassfish.mojarra.application.view;
 
-import static java.util.Locale.ROOT;
 import static java.util.logging.Level.FINEST;
 import static java.util.logging.Level.WARNING;
 import static org.glassfish.mojarra.application.view.ViewScopeManager.VIEW_MAP_ID;
+import static org.glassfish.mojarra.cdi.CdiUtils.getBeanName;
 import static org.glassfish.mojarra.cdi.CdiUtils.getBeanReference;
-import static org.glassfish.mojarra.context.SessionMap.getMutex;
+import static org.glassfish.mojarra.cdi.CdiUtils.getDefaultBeanName;
 import static org.glassfish.mojarra.util.Util.getCdiBeanManager;
 
 import java.util.ArrayList;
@@ -34,12 +34,12 @@ import java.util.logging.Logger;
 
 import jakarta.enterprise.context.spi.Contextual;
 import jakarta.enterprise.context.spi.CreationalContext;
+import jakarta.enterprise.inject.spi.Bean;
 import jakarta.enterprise.inject.spi.BeanManager;
 import jakarta.enterprise.inject.spi.PassivationCapable;
 import jakarta.faces.component.UIViewRoot;
 import jakarta.faces.context.ExternalContext;
 import jakarta.faces.context.FacesContext;
-import jakarta.inject.Named;
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpSessionEvent;
 
@@ -134,7 +134,7 @@ public class ViewScopeContextManager {
         T contextualInstance = contextual.create(creational);
 
         if (contextualInstance != null) {
-            String name = getName(contextualInstance);
+            String name = contextual instanceof Bean ? getBeanName((Bean<?>) contextual) : getDefaultBeanName(contextualInstance.getClass());
             facesContext.getViewRoot().getViewMap(true).put(name, contextualInstance);
             String passivationCapableId = ((PassivationCapable) contextual).getId();
 
@@ -244,16 +244,10 @@ public class ViewScopeContextManager {
             Object session = externalContext.getSession(create);
 
             if (session != null) {
-                Map<Object, Map<String, ViewScopeContextObject>> activeViewScopeContexts = (Map<Object, Map<String, ViewScopeContextObject>>) sessionMap
-                    .get(ACTIVE_VIEW_CONTEXTS);
+                Map<Object, Map<String, ViewScopeContextObject>> activeViewScopeContexts = (Map<Object, Map<String, ViewScopeContextObject>>) (create
+                    ? sessionMap.computeIfAbsent(ACTIVE_VIEW_CONTEXTS, key -> new ConcurrentHashMap<>())
+                    : sessionMap.get(ACTIVE_VIEW_CONTEXTS));
                 String viewMapId = (String) facesContext.getViewRoot().getTransientStateHelper().getTransient(VIEW_MAP_ID);
-
-                if (activeViewScopeContexts == null && create) {
-                    synchronized (getMutex(session)) {
-                        activeViewScopeContexts = new ConcurrentHashMap<>();
-                        sessionMap.put(ACTIVE_VIEW_CONTEXTS, activeViewScopeContexts);
-                    }
-                }
 
                 if (activeViewScopeContexts != null && viewMapId != null && create) {
                     synchronized (activeViewScopeContexts) {
@@ -314,23 +308,6 @@ public class ViewScopeContextManager {
         if (distributable) {
             sessionMap.put(ACTIVE_VIEW_CONTEXTS, activeViewScopeContexts);
         }
-    }
-
-    /**
-     * Get the name of the bean for the given object.
-     *
-     * @param instance the object.
-     * @return the name.
-     */
-    private String getName(Object instance) {
-        String name = instance.getClass().getSimpleName().substring(0, 1).toLowerCase(ROOT) + instance.getClass().getSimpleName().substring(1);
-
-        Named named = instance.getClass().getAnnotation(Named.class);
-        if (named != null && named.value() != null && !named.value().trim().equals("")) {
-            name = named.value();
-        }
-
-        return name;
     }
 
     /**

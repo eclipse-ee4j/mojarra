@@ -18,7 +18,6 @@
 package org.glassfish.mojarra.flow;
 
 import static java.util.logging.Level.WARNING;
-import static org.glassfish.mojarra.context.SessionMap.getMutex;
 
 import java.io.Serializable;
 import java.text.MessageFormat;
@@ -507,19 +506,10 @@ public class FlowHandlerImpl extends FlowHandler {
 
     @SuppressWarnings("unchecked")
     private Map<String, Boolean> getClientWindowIdsWithFlowStack(FacesContext context) {
-        ExternalContext extContext = context.getExternalContext();
-        Map<String, Object> sessionMap = extContext.getSessionMap();
-
-        synchronized (getMutex(extContext.getSession(true))) {
-            Map<String, Boolean> clientWindowIds = (Map<String, Boolean>) sessionMap.get(CLIENT_WINDOW_IDS_WITH_FLOW_STACK);
-
-            if (clientWindowIds == null) {
-                clientWindowIds = new LRUMap<>(getNumberOfClientWindows(context));
-                sessionMap.put(CLIENT_WINDOW_IDS_WITH_FLOW_STACK, clientWindowIds);
-            }
-
-            return clientWindowIds;
-        }
+        return (Map<String, Boolean>) context.getExternalContext().getSessionMap().computeIfAbsent(
+            CLIENT_WINDOW_IDS_WITH_FLOW_STACK,
+            key -> new LRUMap<String, Boolean>(getNumberOfClientWindows(context))
+        );
     }
 
     private int getNumberOfClientWindows(FacesContext context) {
