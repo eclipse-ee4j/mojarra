@@ -32,7 +32,7 @@ import jakarta.faces.view.facelets.TagHandler;
 
 public class FacesComponentTagLibrary extends LazyTagLibrary {
 
-    private ApplicationAssociate appAss;
+    private final ApplicationAssociate appAss;
 
     public FacesComponentTagLibrary(String ns) {
         super(ns);
@@ -103,7 +103,7 @@ public class FacesComponentTagLibrary extends LazyTagLibrary {
             FacesComponentUsage facesComponentUsage = findFacesComponentUsageForLocalName(ns, localName);
             String componentType = facesComponentUsage.getAnnotation().value();
 
-            if (null == componentType || 0 == componentType.length()) {
+            if (null == componentType || componentType.isEmpty()) {
                 componentType = facesComponentUsage.getTarget().getSimpleName();
                 componentType = Character.toLowerCase(componentType.charAt(0)) + componentType.substring(1);
             }
