@@ -181,7 +181,7 @@ public final class AjaxHandler extends TagHandlerImpl implements BehaviorHolderA
     }
 
     // Applies a wrapping AjaxHandler by pushing/popping the AjaxBehavior
-    // to the AjaxBeahviors object.
+    // to the AjaxBehaviors object.
     private void applyWrapping(FaceletContext ctx, UIComponent parent, String eventName) throws IOException {
 
         // In the wrapping case, we assume that some wrapped component
