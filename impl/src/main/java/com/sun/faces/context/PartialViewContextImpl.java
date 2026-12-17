@@ -506,7 +506,7 @@ public class PartialViewContextImpl extends PartialViewContext {
 
     private void renderAll(FacesContext context, UIViewRoot viewRoot) throws IOException {
         // If this is a "render all via ajax" request,
-        // make sure to wrap the entire page in a <render> elemnt
+        // make sure to wrap the entire page in a <render> element
         // with the special viewStateId of VIEW_ROOT_ID. This is how the client
         // JavaScript knows how to replace the entire document with
         // this response.
