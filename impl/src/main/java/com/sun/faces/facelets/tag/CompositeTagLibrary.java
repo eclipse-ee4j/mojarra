@@ -43,7 +43,7 @@ import com.sun.faces.util.Util;
 public final class CompositeTagLibrary implements TagLibrary {
 
     private TagLibrary[] libraries;
-    private CompilationMessageHolder messageHolder;
+    private final CompilationMessageHolder messageHolder;
 
     public CompositeTagLibrary(TagLibrary[] libraries, CompilationMessageHolder unit) {
         Util.notNull("libraries", libraries);
@@ -74,7 +74,7 @@ public final class CompositeTagLibrary implements TagLibrary {
             }
         }
         // PENDING: this is a terribly inefficient impl. Needs refactoring.
-        LazyTagLibrary lazyLibraries[] = new LazyTagLibrary[2];
+        LazyTagLibrary[] lazyLibraries = new LazyTagLibrary[2];
         lazyLibraries[0] = new CompositeComponentTagLibrary(ns);
         lazyLibraries[1] = new FacesComponentTagLibrary(ns);
         LazyTagLibrary toTest = null;
