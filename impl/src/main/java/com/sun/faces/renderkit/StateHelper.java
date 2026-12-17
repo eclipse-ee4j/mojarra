@@ -79,7 +79,7 @@ public abstract class StateHelper {
      * is common to both types of state saving.
      * </p>
      */
-    protected boolean compressViewState;
+    protected final boolean compressViewState;
 
     /**
      * This will be used the by the different <code>StateHelper</code> implementations when writing the start of the state
