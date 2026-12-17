@@ -109,14 +109,14 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
     const contains = function(stringOrArray,value) { return stringOrArray.indexOf(value) !== -1; }
 
     /**
-     * If the passed parameter is a string, return the result of document.getElementById().
+     * If the passed parameter is a string (primitive or String object), return the result of document.getElementById().
      * Otherwise, return the parameter itself.
-     * @param {Node|string} elementOrId dom element or the id of the element to retrieve
+     * @param {Node|string|String} elementOrId dom element or the id of the element to retrieve
      * @return {Element|Node} the dom element identified by the passed id, or the element itself if the passed parameter wasn't a string
      * @ignore
      */
-    const getElemById = function getElemById( elementOrId ) {
-        return typeof elementOrId === "string" ? document.getElementById(elementOrId) : elementOrId;
+    const getElemById = elementOrId => {
+        return (typeof elementOrId === "string" || elementOrId instanceof String) ? document.getElementById(elementOrId) : elementOrId;
     };
 
     /**
@@ -1396,9 +1396,7 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
 
             // ensure data source is the dom element and not the ID
             // per 14.4.1 of the 2.0 specification.
-            if (typeof data.source === 'string') {
-                data.source = document.getElementById(data.source);
-            }
+            data.source = getElemById(data.source);
 
             if (description) {
                 data.description = description;
@@ -1481,9 +1479,7 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
             data.source = context.sourceid;
             // ensure data source is the dom element and not the ID
             // per 14.4.1 of the 2.0 specification.
-            if (typeof data.source === 'string') {
-                data.source = document.getElementById(data.source);
-            }
+            data.source = getElemById(data.source);
             if (status !== 'begin') {
                 data.responseCode = request.status;
                 data.responseXML = request.responseXML;
@@ -2320,9 +2316,7 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
                 // per 14.4.1 of the 2.0 specification.  We're doing it here
                 // *before* any errors or events are propagated because the
                 // DOM element may be removed after the update has been processed.
-                if (typeof context.sourceid === 'string') {
-                    context.sourceid = document.getElementById(context.sourceid);
-                }
+                context.sourceid = getElemById(context.sourceid);
 
                 const xml = request.responseXML;
                 if (xml === null) {
@@ -2699,8 +2693,7 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
         };
 
         //byId ($)
-        const finalNode = (node && (typeof node == "string" || node instanceof String)) ?
-            document.getElementById(node) : (node || null);
+        const finalNode = getElemById(node) || null;
 
         const forms = getChildForms(finalNode);
         const result = fetchWindowIdFromForms(forms);
