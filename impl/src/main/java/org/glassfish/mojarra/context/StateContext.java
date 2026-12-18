@@ -545,7 +545,7 @@ public class StateContext {
         /**
          * Stores the state context we work for,
          */
-        private StateContext stateCtx;
+        private final StateContext stateCtx;
 
         /**
          * Stores the list of adds/removes.

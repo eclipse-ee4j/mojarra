@@ -1115,12 +1115,12 @@ public class ELFlash extends Flash {
         IsRedirect("r"),
         IsNormal("n");
 
-        private static char FIRST_TIME_THRU = 'f';
-        private static char SECOND_TIME_THRU = 's';
-        private static char IS_REDIRECT = 'r';
-        private static char IS_NORMAL = 'n';
+        private static final char FIRST_TIME_THRU = 'f';
+        private static final char SECOND_TIME_THRU = 's';
+        private static final char IS_REDIRECT = 'r';
+        private static final char IS_NORMAL = 'n';
 
-        private String name;
+        private final String name;
 
         private LifetimeMarker(String name) {
             this.name = name;
@@ -1243,7 +1243,7 @@ public class ELFlash extends Flash {
 
         private Map<String, Map<String, Object>> innerMap;
 
-        private ByteArrayGuardAESGCM guard;
+        private final ByteArrayGuardAESGCM guard;
 
         private PreviousNextFlashInfoManager(ByteArrayGuardAESGCM guard) {
             this.guard = guard;
@@ -1589,7 +1589,7 @@ public class ELFlash extends Flash {
         }
 
         void decode(String value) {
-            if (null == value || 0 == value.length()) {
+            if (null == value || value.isEmpty()) {
 
                 // PENDING(edburns): REMOVE THIS
                 return;

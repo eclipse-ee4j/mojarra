@@ -46,8 +46,8 @@ public class FunctionLibrary implements TagLibrary {
     public final static Set<String> NAMESPACES = Set.of(JakartaNamespace, JcpNamespace, SunNamespace);
     public final static String DEFAULT_NAMESPACE = JakartaNamespace;
 
-    private String _namespace;
-    private Map<String, Method> functions;
+    private final String _namespace;
+    private final Map<String, Method> functions;
 
     // ------------------------------------------------------------ Constructors
 

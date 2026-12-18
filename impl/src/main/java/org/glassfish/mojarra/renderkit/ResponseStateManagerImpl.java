@@ -36,7 +36,7 @@ import org.glassfish.mojarra.util.RequestStateManager;
  */
 public class ResponseStateManagerImpl extends ResponseStateManager {
 
-    private StateHelper helper;
+    private final StateHelper helper;
 
     public ResponseStateManagerImpl() {
         FacesContext context = FacesContext.getCurrentInstance();

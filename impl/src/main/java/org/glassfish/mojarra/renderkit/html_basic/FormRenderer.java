@@ -51,7 +51,7 @@ public class FormRenderer extends HtmlBasicRenderer {
 
     private static final Attributes ATTRIBUTES = AttributeManager.getAttributes(AttributeManager.Key.FORMFORM);
 
-    private boolean writeStateAtEnd;
+    private final boolean writeStateAtEnd;
 
     // ------------------------------------------------------------ Constructors
 
@@ -132,7 +132,7 @@ public class FormRenderer extends HtmlBasicRenderer {
 
         UIViewRoot viewRoot = context.getViewRoot();
 
-        // Write out special hhidden field for partial submits
+        // Write out special hidden field for partial submits
         String viewId = viewRoot.getViewId();
         String actionURL = context.getApplication().getViewHandler().getActionURL(context, viewId);
         ExternalContext externalContext = context.getExternalContext();

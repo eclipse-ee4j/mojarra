@@ -45,7 +45,7 @@ import org.glassfish.mojarra.util.Util;
  * Package private class for iterating over the set of {@link SelectItem}s for a parent {@link UISelectMany} or {@link UISelectOne}.
  * </p>
  *
- * // RELEASE_PENDING (rlubke,driscoll) performanc review
+ * // RELEASE_PENDING (rlubke,driscoll) performance review
  */
 public final class SelectItemsIterator<T extends SelectItem> implements Iterator<SelectItem> {
 
@@ -80,7 +80,7 @@ public final class SelectItemsIterator<T extends SelectItem> implements Iterator
      * Iterator over the children of the parent component.
      * </p>
      */
-    private ListIterator<UIComponent> kids;
+    private final ListIterator<UIComponent> kids;
 
     /**
      * Expose single SelectItems via an Iterator. This iterator will be reset/reused for each individual SelectItem instance encountered.
@@ -90,7 +90,7 @@ public final class SelectItemsIterator<T extends SelectItem> implements Iterator
     /**
      * The {@link FacesContext} for the current request.
      */
-    private FacesContext ctx;
+    private final FacesContext ctx;
 
     // -------------------------------------------------------- Iterator Methods
 
@@ -472,7 +472,7 @@ public final class SelectItemsIterator<T extends SelectItem> implements Iterator
              */
             private final String var;
 
-            private UISelectItems sourceComponent;
+            private final UISelectItems sourceComponent;
 
             // -------------------------------------------------------- Constructors
 
@@ -569,9 +569,9 @@ public final class SelectItemsIterator<T extends SelectItem> implements Iterator
      */
     private static final class ArrayIterator extends GenericObjectSelectItemIterator {
 
-        private FacesContext ctx;
-        private Object array;
-        private int count;
+        private final FacesContext ctx;
+        private final Object array;
+        private final int count;
         private int index;
 
         // -------------------------------------------------------- Constructors
@@ -619,8 +619,8 @@ public final class SelectItemsIterator<T extends SelectItem> implements Iterator
      */
     private static final class IterableItemIterator extends GenericObjectSelectItemIterator {
 
-        private FacesContext ctx;
-        private Iterator<?> iterator;
+        private final FacesContext ctx;
+        private final Iterator<?> iterator;
 
         // -------------------------------------------------------- Constructors
 

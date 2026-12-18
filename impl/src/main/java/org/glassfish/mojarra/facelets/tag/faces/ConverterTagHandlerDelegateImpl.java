@@ -41,7 +41,7 @@ import org.glassfish.mojarra.util.Util;
  */
 public class ConverterTagHandlerDelegateImpl extends TagHandlerDelegate implements AttachedObjectHandler {
 
-    private ConverterHandler owner;
+    private final ConverterHandler owner;
 
     public ConverterTagHandlerDelegateImpl(ConverterHandler owner) {
         this.owner = owner;

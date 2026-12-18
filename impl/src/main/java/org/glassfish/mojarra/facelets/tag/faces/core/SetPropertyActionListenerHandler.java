@@ -106,8 +106,8 @@ public class SetPropertyActionListenerHandler extends TagHandlerImpl implements 
 
         private static final long serialVersionUID = -2760242070551459725L;
 
-        private ValueExpression value;
-        private ValueExpression target;
+        private final ValueExpression value;
+        private final ValueExpression target;
 
         public SetPropertyListener(ValueExpression value, ValueExpression target) {
             this.value = value;

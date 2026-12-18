@@ -95,7 +95,7 @@ public class MethodCallNodeImpl extends MethodCallNode implements Serializable {
 
     private ValueExpression outcome;
 
-    private List<Parameter> _parameters;
+    private final List<Parameter> _parameters;
     private List<Parameter> parameters;
 
     @Override

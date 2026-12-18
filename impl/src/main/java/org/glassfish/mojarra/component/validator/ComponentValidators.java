@@ -217,7 +217,7 @@ public class ComponentValidators {
         }
 
         // we now have the complete List of Validator IDs to add to the
-        // target EditablValueHolder
+        // target EditableValueHolder
         for (String id : validatorIds) {
             Validator<?> v = application.createValidator(id);
             // work backwards up the stack of ValidatorInfo to find the

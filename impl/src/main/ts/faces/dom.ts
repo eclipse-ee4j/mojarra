@@ -55,9 +55,9 @@ export const executeScriptWithNonce = (head: HTMLElement, script: string, nonce:
     head.removeChild(scriptNode);
 };
 
-/** If a string is given, look up the element by id; otherwise return the element as-is. */
-export const getElemById = function getElemById(elementOrId: Element | string): Element | null {
-    return typeof elementOrId === "string" ? document.getElementById(elementOrId) : elementOrId;
+/** If a string (primitive or String object) is given, look up the element by id; otherwise return the element as-is, or null if unset. */
+export const getElemById = function getElemById(elementOrId: Element | string | null | undefined): Element | null {
+    return (typeof elementOrId === "string" || elementOrId instanceof String) ? document.getElementById(elementOrId as string) : (elementOrId ?? null);
 };
 
 /**

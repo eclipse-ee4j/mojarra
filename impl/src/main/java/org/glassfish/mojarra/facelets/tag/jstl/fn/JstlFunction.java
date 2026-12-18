@@ -110,7 +110,7 @@ public final class JstlFunction {
             return "";
         }
         boolean skipDelim = false;
-        if (delim == null || delim.length() == 0) {
+        if (delim == null || delim.isEmpty()) {
             skipDelim = true;
         }
         StringBuilder sb = new StringBuilder();
@@ -167,7 +167,7 @@ public final class JstlFunction {
         if (before == null) {
             before = "";
         }
-        if (before.length() == 0) {
+        if (before.isEmpty()) {
             return value;
         }
         if (value.length() == 0) {
@@ -190,7 +190,7 @@ public final class JstlFunction {
         if (d == null) {
             d = "";
         }
-        if (d.length() == 0) {
+        if (d.isEmpty()) {
             return new String[] { value };
         }
 

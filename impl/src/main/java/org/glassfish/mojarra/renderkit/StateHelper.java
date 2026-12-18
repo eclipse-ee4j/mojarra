@@ -66,7 +66,7 @@ public abstract class StateHelper {
      * saving.
      * </p>
      */
-    protected boolean compressViewState;
+    protected final boolean compressViewState;
 
     /**
      * <p>

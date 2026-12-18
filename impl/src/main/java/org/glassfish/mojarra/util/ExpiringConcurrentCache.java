@@ -67,7 +67,7 @@ public final class ExpiringConcurrentCache<K, V> extends ConcurrentCache<K, V> {
     public V get(final K key) throws ExecutionException {
         // This method uses a design pattern from "Java concurrency in practice".
         // The pattern ensures that only one thread gets to create an object missing in the cache,
-        // while the all the other threads tring to get it are waiting
+        // while the all the other threads trying to get it are waiting
         while (true) {
             boolean newlyCached = false;
 

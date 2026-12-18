@@ -56,7 +56,7 @@ public class HtmlResponseWriter extends ResponseWriter {
     // Character encoding of that Writer - this may be null
     // if the encoding isn't known.
     //
-    private String encoding;
+    private final String encoding;
 
     // Writer to use for output;
     //
@@ -108,7 +108,7 @@ public class HtmlResponseWriter extends ResponseWriter {
     private boolean scriptOrStyleSrc;
 
     // flag to indicate if this is a partial response
-    private boolean isPartial;
+    private final boolean isPartial;
 
     // flag to indicate if the content type is XHTML
     private boolean isXhtml;
@@ -124,7 +124,7 @@ public class HtmlResponseWriter extends ResponseWriter {
     private boolean withinXhtmlCdataWrapper;
 
     // Enables scripts to be included in attribute values
-    private Boolean isScriptInAttributeValueEnabled;
+    private final Boolean isScriptInAttributeValueEnabled;
 
     // Internal buffers used when outputting properly escaped CData information. Lazily allocated on first
     // CDATA/script/style write: a plain page never enters the writingCdata path, so eagerly allocating these
@@ -860,7 +860,7 @@ public class HtmlResponseWriter extends ResponseWriter {
      * @throws IOException if an input/output error occurs
      * @throws NullPointerException if <code>text</code> is <code>null</code>
      */
-    public void writeText(char text[]) throws IOException {
+    public void writeText(char[] text) throws IOException {
         if (text == null) {
             throw new NullPointerException(MessageUtils.getExceptionMessageString(MessageUtils.NULL_PARAMETERS_ERROR_MESSAGE_ID, "text"));
         }
@@ -954,7 +954,7 @@ public class HtmlResponseWriter extends ResponseWriter {
      * @throws NullPointerException if <code>text</code> is <code>null</code>
      */
     @Override
-    public void writeText(char text[], int off, int len) throws IOException {
+    public void writeText(char[] text, int off, int len) throws IOException {
 
         if (text == null) {
             throw new NullPointerException(MessageUtils.getExceptionMessageString(MessageUtils.NULL_PARAMETERS_ERROR_MESSAGE_ID, "text"));
@@ -1468,7 +1468,7 @@ public class HtmlResponseWriter extends ResponseWriter {
      *
      * This method looks for occurrences of "<![" and "]]>"
      */
-    private void writeEscaped(char cbuf[], int offset, int length) throws IOException {
+    private void writeEscaped(char[] cbuf, int offset, int length) throws IOException {
         if (cbuf == null || cbuf.length == 0 || length == 0) {
             return;
         }

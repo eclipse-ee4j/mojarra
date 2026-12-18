@@ -174,12 +174,15 @@ public class FlowCDIContext implements Context, Serializable {
             if (null == flowBeansForClientWindowKey && null == creationalForClientWindowKey) {
                 return Collections.emptyMap();
             }
-            Map<String, Object> result;
-            result = (Map<String, Object>) sessionMap.get(flowBeansForClientWindowKey);
+            Map<String, Object> result = (Map<String, Object>) sessionMap.get(flowBeansForClientWindowKey);
             if (null == result) {
-                result = new ConcurrentHashMap<>();
-                sessionMap.put(flowBeansForClientWindowKey, result);
-                ensureBeanMapCleanupOnSessionDestroyed(sessionMap, flowBeansForClientWindowKey);
+                Map<String, Object> newMap = new ConcurrentHashMap<>();
+                // atomic since #6225: concurrent requests of the same window must share one map
+                result = (Map<String, Object>) sessionMap.putIfAbsent(flowBeansForClientWindowKey, newMap);
+                if (null == result) {
+                    result = newMap;
+                    ensureBeanMapCleanupOnSessionDestroyed(sessionMap, flowBeansForClientWindowKey); // only by the request which created the map
+                }
             }
             return result;
         }
@@ -189,12 +192,15 @@ public class FlowCDIContext implements Context, Serializable {
             if (null == flowBeansForClientWindowKey && null == creationalForClientWindowKey) {
                 return Collections.emptyMap();
             }
-            Map<String, CreationalContext<?>> result;
-            result = (Map<String, CreationalContext<?>>) sessionMap.get(creationalForClientWindowKey);
+            Map<String, CreationalContext<?>> result = (Map<String, CreationalContext<?>>) sessionMap.get(creationalForClientWindowKey);
             if (null == result) {
-                result = new ConcurrentHashMap<>();
-                sessionMap.put(creationalForClientWindowKey, result);
-                ensureCreationalCleanupOnSessionDestroyed(sessionMap, creationalForClientWindowKey);
+                Map<String, CreationalContext<?>> newMap = new ConcurrentHashMap<>();
+                // atomic since #6225: concurrent requests of the same window must share one map
+                result = (Map<String, CreationalContext<?>>) sessionMap.putIfAbsent(creationalForClientWindowKey, newMap);
+                if (null == result) {
+                    result = newMap;
+                    ensureCreationalCleanupOnSessionDestroyed(sessionMap, creationalForClientWindowKey); // only by the request which created the map
+                }
             }
             return result;
         }
@@ -259,11 +265,8 @@ public class FlowCDIContext implements Context, Serializable {
 
     private static void ensureBeanMapCleanupOnSessionDestroyed(Map<String, Object> sessionMap, String flowBeansForClientWindow) {
         @SuppressWarnings("unchecked")
-        List<String> beanMapList = (List<String>) sessionMap.get(PER_SESSION_BEAN_MAP_LIST);
-        if (beanMapList == null) {
-            beanMapList = new ArrayList<>();
-            sessionMap.put(PER_SESSION_BEAN_MAP_LIST, beanMapList);
-        }
+        // atomic since #6225: concurrent requests of the same session must share one list
+        List<String> beanMapList = (List<String>) sessionMap.computeIfAbsent(PER_SESSION_BEAN_MAP_LIST, key -> new ArrayList<>());
 
         synchronized (beanMapList) {
             beanMapList.add(flowBeansForClientWindow);
@@ -272,11 +275,8 @@ public class FlowCDIContext implements Context, Serializable {
 
     private static void ensureCreationalCleanupOnSessionDestroyed(Map<String, Object> sessionMap, String creationalForClientWindow) {
         @SuppressWarnings("unchecked")
-        List<String> beanMapList = (List<String>) sessionMap.get(PER_SESSION_CREATIONAL_LIST);
-        if (beanMapList == null) {
-            beanMapList = new ArrayList<>();
-            sessionMap.put(PER_SESSION_CREATIONAL_LIST, beanMapList);
-        }
+        // atomic since #6225: concurrent requests of the same session must share one list
+        List<String> beanMapList = (List<String>) sessionMap.computeIfAbsent(PER_SESSION_CREATIONAL_LIST, key -> new ArrayList<>());
 
         synchronized (beanMapList) {
             beanMapList.add(creationalForClientWindow);
@@ -347,11 +347,8 @@ public class FlowCDIContext implements Context, Serializable {
         Map<String, Object> flowScopedBeanMap = mapHelper.getFlowScopedBeanMapForCurrentFlow();
         Map<Object, Object> result = null;
         if (mapHelper.isFlowExists()) {
-            result = (Map<Object, Object>) flowScopedBeanMap.get(FLOW_SCOPE_MAP_KEY);
-            if (result == null) {
-                result = new ConcurrentHashMap<>();
-                flowScopedBeanMap.put(FLOW_SCOPE_MAP_KEY, result);
-            }
+            // atomic: flowScopedBeanMap is a ConcurrentHashMap
+            result = (Map<Object, Object>) flowScopedBeanMap.computeIfAbsent(FLOW_SCOPE_MAP_KEY, key -> new ConcurrentHashMap<>());
         }
         mapHelper.updateSession();
         return result;

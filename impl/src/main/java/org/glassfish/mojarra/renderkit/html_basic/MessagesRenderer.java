@@ -148,7 +148,7 @@ public class MessagesRenderer extends HtmlBasicRenderer {
                 severityStyleClass = (String) component.getAttributes().get(severityPrefix + "Class");
             }
 
-            // Done intializing local variables. Move on to rendering.
+            // Done initializing local variables. Move on to rendering.
 
             if (wroteTable) {
                 writer.startElement("tr", null);

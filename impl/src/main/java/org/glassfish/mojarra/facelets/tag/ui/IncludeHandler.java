@@ -86,7 +86,7 @@ public final class IncludeHandler extends DecidingTagHandler {
             saveBuildTimeDecision(ctx, key, path == null ? "" : path);
         }
 
-        if (path == null || path.length() == 0) {
+        if (path == null || path.isEmpty()) {
             return;
         }
         VariableMapper orig = ctx.getVariableMapper();

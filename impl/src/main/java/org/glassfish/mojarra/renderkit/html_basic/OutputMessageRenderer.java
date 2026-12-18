@@ -33,7 +33,7 @@ import jakarta.faces.context.ResponseWriter;
 
 import org.glassfish.mojarra.renderkit.RenderKitUtils;
 
-/** <B>OutputMessageRenderer</B> is a class that renderes UIOutput */
+/** <B>OutputMessageRenderer</B> is a class that renders UIOutput */
 
 public class OutputMessageRenderer extends HtmlBasicInputRenderer {
 

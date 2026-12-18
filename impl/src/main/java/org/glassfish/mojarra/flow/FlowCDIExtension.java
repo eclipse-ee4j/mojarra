@@ -34,7 +34,7 @@ import org.glassfish.mojarra.flow.FlowCDIContext.FlowBeanInfo;
 
 public class FlowCDIExtension implements Extension {
 
-    private Map<Contextual<?>, FlowCDIContext.FlowBeanInfo> flowScopedBeanFlowIds = new ConcurrentHashMap<>();
+    private final Map<Contextual<?>, FlowCDIContext.FlowBeanInfo> flowScopedBeanFlowIds = new ConcurrentHashMap<>();
 
     /**
      * Before bean discovery.

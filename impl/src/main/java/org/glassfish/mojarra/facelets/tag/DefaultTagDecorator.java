@@ -73,7 +73,7 @@ class DefaultTagDecorator implements TagDecorator {
                 .map("button", "button")
         );
 
-        private ElementConverter elementConverter;
+        private final ElementConverter elementConverter;
 
         private Mapper(final ElementConverter... elementConverters) {
             if (elementConverters.length == 1) {
@@ -109,7 +109,7 @@ class DefaultTagDecorator implements TagDecorator {
         faces(PassThroughElementLibrary.DEFAULT_NAMESPACE),
         h(HtmlLibrary.DEFAULT_NAMESPACE);
 
-        private String uri;
+        private final String uri;
 
         Namespace(String uri) {
             this.uri = uri;
@@ -117,7 +117,7 @@ class DefaultTagDecorator implements TagDecorator {
 
     }
 
-    private ElementConverter defaultElementConverter = new ElementConverter("faces:element");
+    private final ElementConverter defaultElementConverter = new ElementConverter("faces:element");
 
     @Override
     public Tag decorate(Tag tag) {

@@ -1096,47 +1096,27 @@ export const ajax = (function() {
      * Ajax Request Queue
      * @ignore
      */
-    interface AjaxQueue {
-        getSize(): number;
-        isEmpty(): boolean;
-        enqueue(req: AjaxRequest): void;
-        dequeue(): AjaxRequest | undefined;
-        getOldestElement(): AjaxRequest | undefined;
+    class AjaxQueue {
+        private readonly elements: AjaxRequest[] = [];
+
+        isEmpty(): boolean {
+            return this.elements.length === 0;
+        }
+
+        enqueue(req: AjaxRequest): void {
+            this.elements.push(req);
+        }
+
+        dequeue(): AjaxRequest | undefined {
+            return this.elements.shift();
+        }
+
+        getOldestElement(): AjaxRequest | undefined {
+            return this.elements[0];
+        }
     }
 
-    const Queue: AjaxQueue = (function() {
-        // Create the internal queue
-        let queue: AjaxRequest[] = [];
-
-        // the amount of space at the front of the queue, initialized to zero
-        let queueSpace = 0;
-
-        return {
-            getSize() {
-                return queue.length - queueSpace;
-            },
-            isEmpty() {
-                return (queue.length === 0);
-            },
-            enqueue(req) {
-                queue.push(req);
-            },
-            dequeue() {
-                let element: AjaxRequest | undefined = undefined;
-                if (queue.length) {
-                    element = queue[queueSpace];
-                    if (++queueSpace * 2 >= queue.length) {
-                        queue = queue.slice(queueSpace);
-                        queueSpace = 0;
-                    }
-                }
-                return element;
-            },
-            getOldestElement() {
-                return queue.length ? queue[queueSpace] : undefined;
-            },
-        };
-    })();
+    const FACES_AJAX_QUEUE = new AjaxQueue();
 
 
     /**
@@ -1178,7 +1158,7 @@ export const ajax = (function() {
         req.method = null;
         req.status = null;
         req.fromQueue = false;
-        req.que = Queue;
+        req.que = FACES_AJAX_QUEUE;
         req.xmlReq = new XMLHttpRequest();
 
         req.xmlReq.onreadystatechange = function() {
@@ -1293,13 +1273,8 @@ export const ajax = (function() {
      * the sourceid is unset or refers to a missing element.
      */
     const resolveSourceElement = (sourceid: AjaxContext["sourceid"]): Element | undefined => {
-        if (typeof sourceid === "string") {
-            return document.getElementById(sourceid) ?? undefined;
-        }
-        if (sourceid && (sourceid as Element).nodeType !== undefined) {
-            return sourceid as Element;
-        }
-        return undefined;
+        const element = getElemById(sourceid);
+        return element?.nodeType !== undefined ? element : undefined;
     };
 
     /** Copy the XHR response fields onto an {@link FacesSpec.AjaxData} payload. */
@@ -2269,10 +2244,7 @@ export const ajax = (function() {
             // per 14.4.1 of the 2.0 specification.  We're doing it here
             // *before* any errors or events are propagated because the
             // DOM element may be removed after the update has been processed.
-            if (typeof context.sourceid === "string") {
-                const found = document.getElementById(context.sourceid);
-                if (found) context.sourceid = found;
-            }
+            context.sourceid = getElemById(context.sourceid) ?? context.sourceid;
 
             const xml = request.responseXML;
             if (xml === null) {

@@ -1393,7 +1393,7 @@ public class Util {
         }
     }
 
-    static public boolean classHasAnnotations(Class<?> clazz) {
+    public static boolean classHasAnnotations(Class<?> clazz) {
         if (clazz != null) {
             while (clazz != Object.class) {
                 try {

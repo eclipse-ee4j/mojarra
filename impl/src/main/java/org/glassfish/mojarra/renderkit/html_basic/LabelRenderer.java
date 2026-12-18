@@ -96,7 +96,7 @@ public class LabelRenderer extends HtmlBasicInputRenderer {
         RenderKitUtils.renderPassThruAttributes(context, writer, component, ATTRIBUTES);
         writeStyleClassAttributeIfNecessary(writer, component);
 
-        // render the curentValue as label text if specified.
+        // render the currentValue as label text if specified.
         String value = getCurrentValue(context, component);
         if (logger.isLoggable(Level.FINE)) {
             logger.fine("Value to be rendered " + value);

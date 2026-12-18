@@ -88,7 +88,7 @@ public class ServerSideStateHelper extends StateHelper {
     /**
      * Flag determining how server state IDs are generated.
      */
-    protected boolean generateUniqueStateIds;
+    protected final boolean generateUniqueStateIds;
 
     /**
      * Flag determining if view state hidden input needs ID.

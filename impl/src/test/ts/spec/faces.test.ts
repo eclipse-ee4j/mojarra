@@ -382,6 +382,19 @@ describe("faces.getClientWindow", () => {
         expect((faces.getClientWindow as Function)("myForm")).toBe("win1");
     });
 
+    test("accepts String object argument as DOM id", () => {
+        form = document.createElement("form");
+        form.id = "myForm";
+        const input = Object.assign(document.createElement("input"), {
+            type: "hidden",
+            name: "jakarta.faces.ClientWindow",
+            value: "win1",
+        });
+        form.appendChild(input);
+        document.body.appendChild(form);
+        expect((faces.getClientWindow as Function)(new String("myForm"))).toBe("win1");
+    });
+
     describe("without a ClientWindow field, from the jfwid request parameter of the page", () => {
         const page = window.location.href;
 

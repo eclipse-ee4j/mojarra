@@ -47,7 +47,7 @@ import org.glassfish.mojarra.util.Util;
  */
 class BehaviorTagHandlerDelegateImpl extends TagHandlerDelegate implements AttachedObjectHandler {
 
-    private BehaviorHandler owner;
+    private final BehaviorHandler owner;
 
     public BehaviorTagHandlerDelegateImpl(BehaviorHandler owner) {
         this.owner = owner;

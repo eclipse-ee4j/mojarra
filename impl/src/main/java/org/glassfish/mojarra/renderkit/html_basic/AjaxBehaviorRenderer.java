@@ -324,7 +324,7 @@ public class AjaxBehaviorRenderer extends ClientBehaviorRenderer {
         for (String id : ids) {
             String expression = id.trim();
 
-            if (expression.length() == 0) {
+            if (expression.isEmpty()) {
                 continue;
             }
             if (!first) {

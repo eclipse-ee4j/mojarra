@@ -227,8 +227,7 @@ export const getClientWindow: typeof FacesSpec.getClientWindow = function getCli
         return new URLSearchParams(location.search).get("jfwid");
     };
 
-    const finalNode: HTMLElement | null = (node && (typeof node === "string" || node instanceof String)) ?
-        document.getElementById(node as string) : ((node as HTMLElement | undefined) ?? null);
+    const finalNode = getElemById(node) as HTMLElement | null;
 
     const forms = getChildForms(finalNode);
     const result = fetchWindowIdFromForms(forms);

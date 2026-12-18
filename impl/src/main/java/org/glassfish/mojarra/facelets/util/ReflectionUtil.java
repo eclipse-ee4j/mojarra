@@ -27,7 +27,7 @@ import org.glassfish.mojarra.config.ConfigurationException;
 import org.glassfish.mojarra.util.ReflectionUtils;
 import org.glassfish.mojarra.util.Util;
 
-public class ReflectionUtil {
+public final class ReflectionUtil {
 
     private static final String[] PRIMITIVE_NAMES = new String[] { "boolean", "byte", "char", "double", "float", "int", "long", "short", "void" };
 

@@ -323,7 +323,7 @@ public class SearchExpressionHandlerImpl extends SearchExpressionHandler {
             }
             else if (!isHintSet(searchExpressionContext, SearchExpressionHint.SKIP_VIRTUAL_COMPONENTS)) {
                 // fallback
-                // invokeOnComponent doesnt work with the leading ':'
+                // invokeOnComponent doesn't work with the leading ':'
                 char separatorChar = facesContext.getNamingContainerSeparatorChar();
                 if (expression.charAt(0) == separatorChar) {
                     expression = expression.substring(1);
@@ -374,7 +374,7 @@ public class SearchExpressionHandlerImpl extends SearchExpressionHandler {
                 }
 
                 if (isSeparator) {
-                    // lets add token inside buffer to our tokens
+                    // let's add token inside buffer to our tokens
                     String bufferAsString = buffer.toString().trim();
                     if (bufferAsString.length() > 0) {
                         tokens.add(bufferAsString);
