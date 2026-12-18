@@ -353,8 +353,11 @@ public class DbfFactory {
 
         if (schemaMap == null) {
             synchronized (servletContext) {
-                schemaMap = synchronizedMap(new EnumMap<FacesSchema, Schema>(FacesSchema.class));
-                servletContext.setAttribute(SCHEMA_MAP, schemaMap);
+                schemaMap = (Map<FacesSchema, Schema>) servletContext.getAttribute(SCHEMA_MAP); // re-check: another thread may have created it meanwhile
+                if (schemaMap == null) {
+                    schemaMap = synchronizedMap(new EnumMap<FacesSchema, Schema>(FacesSchema.class));
+                    servletContext.setAttribute(SCHEMA_MAP, schemaMap);
+                }
             }
         }
 
