@@ -451,6 +451,7 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
          * @ignore
          */
         const runStylesheets = function runStylesheets(root) {
+            // the stylesheets of the update: none, and the page is not even looked at
             const links = root.querySelectorAll(STYLESHEETS);
             if (links.length === 0) {
                 return;
