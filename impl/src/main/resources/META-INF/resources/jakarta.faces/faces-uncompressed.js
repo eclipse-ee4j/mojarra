@@ -1111,39 +1111,30 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
 
         /**
          * Ajax Request Queue: first in, first out.
-         * The spec requires the ajax requests to be sent one at a time, in order, so the queue never holds more than
-         * a few requests: a plain array is enough (no amortized dequeue, which allocated a new array almost at every
-         * dequeue of such a short queue), and this class only restricts it to the queue operations.
          * @ignore
          */
-        class Queue {
+        const Queue = function() {
 
-            constructor() {
-                /**
-                 * the queued elements, the oldest first
-                 * (not a #private field: closure-compiler does not support private elements, up to v20261214 at least)
-                 * @private @const {!Array}
-                 */
-                this._elements = [];
-            }
+            // the queued elements, the oldest first
+            const elements = [];
 
             /**
              * Returns true if this Queue is empty, and false otherwise.
              * @returns {boolean}
              * @ignore
              */
-            isEmpty() {
-                return this._elements.length === 0;
-            }
+            this.isEmpty = function isEmpty() {
+                return elements.length === 0;
+            };
 
             /**
              * Enqueues the specified element in this Queue.
              * @param element the element to enqueue
              * @ignore
              */
-            enqueue(element) {
-                this._elements.push(element);
-            }
+            this.enqueue = function enqueue(element) {
+                elements.push(element);
+            };
 
             /**
              * Dequeues an element from this Queue. The oldest element in this Queue is
@@ -1151,9 +1142,9 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
              * @returns the element that was removed from the queue
              * @ignore
              */
-            dequeue() {
-                return this._elements.shift();
-            }
+            this.dequeue = function dequeue() {
+                return elements.shift();
+            };
 
             /**
              * Returns the oldest element in this Queue, without removing it.
@@ -1161,10 +1152,10 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
              * @returns the oldest element of the queue
              * @ignore
              */
-            getOldestElement() {
-                return this._elements[0];
-            }
-        }
+            this.getOldestElement = function getOldestElement() {
+                return elements[0];
+            };
+        };
 
         /**
          * Faces Ajax shared request queue
