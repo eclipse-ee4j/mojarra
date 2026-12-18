@@ -171,6 +171,18 @@ describe("faces.ajax.response: script and link markup that is not an element", (
         expect(performance.now() - start).toBeLessThan(1000);
     });
 
+    test("body update: only the stylesheet links are added to the head, each once", () => {
+        respond('<update id="jakarta.faces.ViewRoot"><![CDATA[<html xmlns="http://www.w3.org/1999/xhtml"><head>' +
+            '<link rel="icon" href="/test/style-icon.ico"/><link rel="preload" as="style" href="/test/style-preload.css"/>' +
+            '<link rel="Stylesheet" href="/test/style.css"/></head>' +
+            '<body><link rel="stylesheet" href="/test/style.css"/></body></html>]]></update>');
+
+        const added = Array.from(document.head.querySelectorAll('link[href^="/test/style"]'));
+        added.forEach(link => link.remove());
+        expect(added.map(link => link.getAttribute("href"))).toEqual(["/test/style.css"]);
+        expect(added[0].getAttribute("rel")).toBe("Stylesheet");
+    });
+
     test("insert: script markup in an attribute value is not run", () => {
         const target = document.createElement("div");
         target.id = "markupTarget";
