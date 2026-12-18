@@ -130,6 +130,22 @@ describe("faces.ajax.response: script and link markup that is not an element", (
         expect(w.__scriptRuns).toEqual(["after"]);
     });
 
+    test("script after a script with src which fails to load still runs", () => {
+        update("div", '<script src="/test/b.js"></script><script>window.__scriptRuns.push("after")</script>');
+
+        expect(w.__scriptRuns).toEqual([]);
+        document.head.querySelector('script[src="/test/b.js"]')!.dispatchEvent(new Event("error"));
+        expect(w.__scriptRuns).toEqual(["after"]);
+    });
+
+    test("script with src which occurs twice in one update is added once", () => {
+        update("div", '<script src="/test/c.js"></script><script src="/test/c.js"></script><script>window.__scriptRuns.push("after")</script>');
+
+        expect(document.head.querySelectorAll('script[src="/test/c.js"]').length).toBe(1);
+        document.head.querySelector('script[src="/test/c.js"]')!.dispatchEvent(new Event("load"));
+        expect(w.__scriptRuns).toEqual(["after"]);
+    });
+
     test("insert: script markup in an attribute value is not run", () => {
         const target = document.createElement("div");
         target.id = "markupTarget";
