@@ -36,7 +36,7 @@ import jakarta.faces.render.ResponseStateManager;
  */
 public class ResponseStateManagerImpl extends ResponseStateManager {
 
-    private StateHelper helper;
+    private final StateHelper helper;
 
     public ResponseStateManagerImpl() {
         WebConfiguration webConfig = WebConfiguration.getInstance();

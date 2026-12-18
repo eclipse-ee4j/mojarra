@@ -97,7 +97,7 @@ public class SetHandler extends TagHandlerImpl {
 
         // Apply precedence algorithm for attributes. The JstlCoreTLV doesn't
         // seem to enforce much in the way of this, so I edburns needs to check
-        // with an authority on the matter, probabyl Kin-Man Chung
+        // with an authority on the matter, probably Kin-Man Chung
 
         ValueExpression veObj;
 

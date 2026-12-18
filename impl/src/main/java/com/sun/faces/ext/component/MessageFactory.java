@@ -36,7 +36,7 @@ import jakarta.faces.context.FacesContext;
  * </p>
  */
 
-public class MessageFactory {
+public final class MessageFactory {
 
     private static final String MOJARRA_RESOURCE_BASENAME = "com.sun.faces.resources.Messages";
 

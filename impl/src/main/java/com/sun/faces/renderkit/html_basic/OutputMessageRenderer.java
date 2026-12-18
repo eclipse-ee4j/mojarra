@@ -32,7 +32,7 @@ import jakarta.faces.component.UIParameter;
 import jakarta.faces.context.FacesContext;
 import jakarta.faces.context.ResponseWriter;
 
-/** <B>OutputMessageRenderer</B> is a class that renderes UIOutput */
+/** <B>OutputMessageRenderer</B> is a class that renders UIOutput */
 
 public class OutputMessageRenderer extends HtmlBasicInputRenderer {
 

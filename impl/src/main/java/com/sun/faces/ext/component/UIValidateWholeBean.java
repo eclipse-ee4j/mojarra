@@ -199,7 +199,7 @@ public class UIValidateWholeBean extends UIInput implements PartialStateHolder {
 
         for (String className : validationGroupsStr.split(VALIDATION_GROUPS_DELIMITER)) {
             className = className.trim();
-            if (className.length() == 0) {
+            if (className.isEmpty()) {
                 continue;
             }
 

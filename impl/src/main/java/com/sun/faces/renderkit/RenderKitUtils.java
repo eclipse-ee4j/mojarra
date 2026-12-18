@@ -186,7 +186,7 @@ public class RenderKitUtils {
         PARTIAL_EXECUTE_PARAM(PartialViewContext.PARTIAL_EXECUTE_PARAM_NAME), PARTIAL_RENDER_PARAM(PartialViewContext.PARTIAL_RENDER_PARAM_NAME),
         PARTIAL_RESET_VALUES_PARAM(PartialViewContext.RESET_VALUES_PARAM_NAME);
 
-        private String name;
+        private final String name;
 
         private PredefinedPostbackParameter(String name) {
             this.name = name;
@@ -1013,13 +1013,13 @@ public class RenderKitUtils {
                             quality = qualityParts[1].trim();
                             break;
                         } else {
-                            quality = "not set"; // to identifiy that no quality was supplied
+                            quality = "not set"; // to identify that no quality was supplied
                         }
                     }
                 }
             } else {
                 typeSubType = new StringBuilder(token);
-                quality = "not set"; // to identifiy that no quality was supplied
+                quality = "not set"; // to identify that no quality was supplied
             }
             // now split type and subtype
             String typeSubTypeString = typeSubType.toString();
@@ -1539,7 +1539,7 @@ public class RenderKitUtils {
     // Appends a script to a faces.util.chain() call
     private static void appendScriptToChain(StringBuilder builder, String script) {
 
-        if (script == null || script.length() == 0) {
+        if (script == null || script.isEmpty()) {
             return;
         }
 
@@ -1554,7 +1554,7 @@ public class RenderKitUtils {
         appendQuotedValue(builder, script);
     }
 
-    // Appends an name/value property pair to a JSON object. Assumes
+    // Appends a name/value property pair to a JSON object. Assumes
     // object has already been opened by the caller. The value will
     // be quoted (ie. wrapped in single quotes and escaped appropriately).
     public static void appendProperty(StringBuilder builder, String name, Object value) {
@@ -1701,7 +1701,7 @@ public class RenderKitUtils {
             handler = handlerObject.toString();
             handler = handler.trim();
 
-            if (handler.length() == 0) {
+            if (handler.isEmpty()) {
                 handler = null;
             }
         }

@@ -181,7 +181,7 @@ public class MessageRenderer extends HtmlBasicRenderer {
             styleClass = severityStyleClass;
         }
 
-        // Done intializing local variables. Move on to rendering.
+        // Done initializing local variables. Move on to rendering.
 
         boolean wroteSpan = false;
         if (styleClass != null || style != null || dir != null || lang != null || title != null || mustRender) {
@@ -216,7 +216,7 @@ public class MessageRenderer extends HtmlBasicRenderer {
             if (!wroteSpan) {
                 writer.startElement("span", component);
             }
-            if (title == null || title.length() == 0) {
+            if (title == null || title.isEmpty()) {
                 writer.writeAttribute("title", detail, "title");
             }
             writer.flush();
