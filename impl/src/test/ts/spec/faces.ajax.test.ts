@@ -926,6 +926,17 @@ describe("faces.ajax.response", () => {
         expect(errors[0].status).toBe("emptyResponse");
     });
 
+    test("String object as source id is resolved to its DOM element", () => {
+        const errors: Record<string, unknown>[] = [];
+        ajax().response({ status: 200, responseXML: null }, {
+            sourceid: new String(button.id),
+            onerror: (data: Record<string, unknown>) => errors.push(data),
+        });
+
+        expect(errors.length).toBe(1);
+        expect(errors[0].source).toBe(button);
+    });
+
     test("serverError from response error element triggers onerror", () => {
         const errors: Record<string, unknown>[] = [];
         ajax().request(button, null, { onerror: (data: Record<string, unknown>) => errors.push(data) });
