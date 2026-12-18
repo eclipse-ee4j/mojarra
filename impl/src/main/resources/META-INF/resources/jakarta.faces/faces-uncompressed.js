@@ -1389,14 +1389,12 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
             const data = {};  // data payload for function
             data.type = "error";
             data.status = status;
-            data.source = context.sourceid;
+            // ensure data source is the dom element and not the ID
+            // per 14.4.1 of the 2.0 specification.
+            data.source = getElemById(context.sourceid);
             data.responseCode = request.status;
             data.responseXML = request.responseXML;
             data.responseText = request.responseText;
-
-            // ensure data source is the dom element and not the ID
-            // per 14.4.1 of the 2.0 specification.
-            data.source = getElemById(data.source);
 
             if (description) {
                 data.description = description;
@@ -1476,10 +1474,9 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
             const data = {};
             data.type = "event";
             data.status = status;
-            data.source = context.sourceid;
             // ensure data source is the dom element and not the ID
             // per 14.4.1 of the 2.0 specification.
-            data.source = getElemById(data.source);
+            data.source = getElemById(context.sourceid);
             if (status !== 'begin') {
                 data.responseCode = request.status;
                 data.responseXML = request.responseXML;
