@@ -354,7 +354,7 @@ public abstract class HtmlBasicRenderer extends Renderer {
      * <code>forComponent</code> otherwise null if no match is found.
      */
     protected UIComponent getForComponent(FacesContext context, String forComponent, UIComponent component) {
-        if (forComponent == null || forComponent.length() == 0) {
+        if (forComponent == null || forComponent.isEmpty()) {
             return null;
         }
 
@@ -420,7 +420,7 @@ public abstract class HtmlBasicRenderer extends Renderer {
 
         if (converter == null) {
             // If there is a converter attribute, use it to to ask application
-            // instance for a converter with this identifer.
+            // instance for a converter with this identifier.
             converter = ((ValueHolder) component).getConverter();
         }
 
@@ -759,12 +759,12 @@ public abstract class HtmlBasicRenderer extends Renderer {
      */
     public static class OptionComponentInfo {
 
-        String disabledClass;
-        String enabledClass;
-        String selectedClass;
-        String unselectedClass;
-        boolean disabled;
-        boolean hideNoSelection;
+        final String disabledClass;
+        final String enabledClass;
+        final String selectedClass;
+        final String unselectedClass;
+        final boolean disabled;
+        final boolean hideNoSelection;
 
         public OptionComponentInfo(UIComponent component) {
             Map<String, Object> attributes = component.getAttributes();

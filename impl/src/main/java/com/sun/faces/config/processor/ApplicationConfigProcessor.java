@@ -202,15 +202,15 @@ public class ApplicationConfigProcessor extends AbstractConfigProcessor {
      */
     private static final String SOURCE_CLASS = "source-class";
 
-    private List<ActionListener> actionListeners = new CopyOnWriteArrayList<>();
-    private List<NavigationHandler> navigationHandlers = new CopyOnWriteArrayList<>();
-    private List<ViewHandler> viewHandlers = new CopyOnWriteArrayList<>();
-    private List<StateManager> stateManagers = new CopyOnWriteArrayList<>();
-    private List<ResourceHandler> resourceHandlers = new CopyOnWriteArrayList<>();
-    private List<ELResolver> elResolvers = new CopyOnWriteArrayList<>();
-    private List<SystemEventListener> systemEventListeners = new CopyOnWriteArrayList<>();
-    private List<SearchExpressionHandler> searchExpressionHandlers = new CopyOnWriteArrayList<>();
-    private List<SearchKeywordResolver> searchKeywordResolvers = new CopyOnWriteArrayList<>();
+    private final List<ActionListener> actionListeners = new CopyOnWriteArrayList<>();
+    private final List<NavigationHandler> navigationHandlers = new CopyOnWriteArrayList<>();
+    private final List<ViewHandler> viewHandlers = new CopyOnWriteArrayList<>();
+    private final List<StateManager> stateManagers = new CopyOnWriteArrayList<>();
+    private final List<ResourceHandler> resourceHandlers = new CopyOnWriteArrayList<>();
+    private final List<ELResolver> elResolvers = new CopyOnWriteArrayList<>();
+    private final List<SystemEventListener> systemEventListeners = new CopyOnWriteArrayList<>();
+    private final List<SearchExpressionHandler> searchExpressionHandlers = new CopyOnWriteArrayList<>();
+    private final List<SearchKeywordResolver> searchKeywordResolvers = new CopyOnWriteArrayList<>();
 
     // -------------------------------------------- Methods from ConfigProcessor
 

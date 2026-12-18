@@ -45,7 +45,7 @@ public class MultiKeyConcurrentHashMap<K, V> {
     /**
      * The default initial number of table slots for this table. Used when not otherwise specified in constructor.
      */
-    static int DEFAULT_INITIAL_CAPACITY = 16;
+    static final int DEFAULT_INITIAL_CAPACITY = 16;
 
     /**
      * The maximum capacity, used if a higher value is implicitly specified by either of the constructors with arguments.
@@ -309,8 +309,7 @@ public class MultiKeyConcurrentHashMap<K, V> {
                     for (// noinspection unchecked
                             HashEntry<K, V> e = tab[i]; e != null; e = e.next) {
                         V v = e.value;
-                        if (v == null) // recheck
-                        {
+                        if (v == null) { // recheck
                             v = readValueUnderLock(e);
                         }
                         if (value.equals(v)) {

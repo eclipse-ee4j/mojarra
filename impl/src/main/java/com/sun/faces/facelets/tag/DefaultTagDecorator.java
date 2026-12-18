@@ -59,7 +59,7 @@ class DefaultTagDecorator implements TagDecorator {
                 .map("checkbox", "selectBooleanCheckbox").map("file", "inputFile").map("submit", "commandButton").map("reset", "commandButton")
                 .map("button", "button"));
 
-        private ElementConverter elementConverter;
+        private final ElementConverter elementConverter;
 
         private Mapper(final ElementConverter... elementConverters) {
             if (elementConverters.length == 1) {
@@ -88,14 +88,14 @@ class DefaultTagDecorator implements TagDecorator {
     private enum Namespace {
         p(PassThroughAttributeLibrary.DEFAULT_NAMESPACE), faces(PassThroughElementLibrary.DEFAULT_NAMESPACE), h(HtmlLibrary.DEFAULT_NAMESPACE);
 
-        private String uri;
+        private final String uri;
 
         Namespace(String uri) {
             this.uri = uri;
         }
     }
 
-    private ElementConverter defaultElementConverter = new ElementConverter("faces:element");
+    private final ElementConverter defaultElementConverter = new ElementConverter("faces:element");
 
     @Override
     public Tag decorate(Tag tag) {

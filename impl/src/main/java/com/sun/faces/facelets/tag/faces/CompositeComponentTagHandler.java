@@ -80,8 +80,8 @@ public class CompositeComponentTagHandler extends ComponentHandler implements Cr
     public static final String LOCATION_KEY = "CompositeComponentTagHandler.location";
 
     private static final Logger LOGGER = FacesLogger.TAGLIB.getLogger();
-    private Resource ccResource;
-    private TagAttribute binding;
+    private final Resource ccResource;
+    private final TagAttribute binding;
 
     // ------------------------------------------------------------ Constructors
 
@@ -341,8 +341,8 @@ public class CompositeComponentTagHandler extends ComponentHandler implements Cr
      */
     private static final class CompositeComponentMetaRuleset extends MetaRulesetImpl {
 
-        private BeanInfo compBeanInfo;
-        private Class<?> type;
+        private final BeanInfo compBeanInfo;
+        private final Class<?> type;
 
         public CompositeComponentMetaRuleset(Tag tag, Class<?> type, BeanInfo compBeanInfo) {
 
@@ -372,9 +372,9 @@ public class CompositeComponentTagHandler extends ComponentHandler implements Cr
          */
         private static final class CompositeMetadataTarget extends MetadataTargetImpl {
 
-            private BeanInfo compBeanInfo;
+            private final BeanInfo compBeanInfo;
 
-            // ---------------------------------------------------- Construcrors
+            // ---------------------------------------------------- Constructors
 
             public CompositeMetadataTarget(Class<?> type, BeanInfo compBeanInfo) throws IntrospectionException {
 
@@ -478,9 +478,9 @@ public class CompositeComponentTagHandler extends ComponentHandler implements Cr
          */
         private static final class LiteralAttributeMetadata extends Metadata {
 
-            private String name;
-            private Class<?> type;
-            private TagAttribute attribute;
+            private final String name;
+            private final Class<?> type;
+            private final TagAttribute attribute;
 
             // ---------------------------------------------------- Constructors
 
@@ -516,9 +516,9 @@ public class CompositeComponentTagHandler extends ComponentHandler implements Cr
          */
         private static final class CompositeExpressionMetadata extends Metadata {
 
-            private String name;
-            private Class<?> type;
-            private TagAttribute attr;
+            private final String name;
+            private final Class<?> type;
+            private final TagAttribute attr;
 
             // ---------------------------------------------------- Constructors
 
@@ -543,7 +543,7 @@ public class CompositeComponentTagHandler extends ComponentHandler implements Cr
                 Collection<String> attributesWithDeclaredDefaultValues = (Collection<String>) desc.getValue(UIComponent.ATTRS_WITH_DECLARED_DEFAULT_VALUES);
                 if (null != attributesWithDeclaredDefaultValues && attributesWithDeclaredDefaultValues.contains(name) && attrs.containsKey(name)) {
                     // It is necessary to remove the value from the attribute
-                    // map because the ELexpression transparancy doesn't know
+                    // map because the ELexpression transparency doesn't know
                     // about the value's existence.
                     attrs.remove(name);
                 }

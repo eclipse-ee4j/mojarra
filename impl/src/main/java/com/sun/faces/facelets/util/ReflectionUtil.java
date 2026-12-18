@@ -26,7 +26,7 @@ import com.sun.faces.config.ConfigurationException;
 import com.sun.faces.util.ReflectionUtils;
 import com.sun.faces.util.Util;
 
-public class ReflectionUtil {
+public final class ReflectionUtil {
 
     private static final String[] PRIMITIVE_NAMES = new String[] { "boolean", "byte", "char", "double", "float", "int", "long", "short", "void" };
 

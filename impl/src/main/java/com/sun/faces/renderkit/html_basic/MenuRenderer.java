@@ -879,9 +879,9 @@ public class MenuRenderer extends HtmlBasicInputRenderer {
 
         if (value instanceof Cloneable) {
 
-            // Even though Clonable marks an instance of a Class as being
+            // Even though Cloneable marks an instance of a Class as being
             // safe to call .clone(), .clone() by default is protected.
-            // The Collection classes that do implement Clonable do so at variable
+            // The Collection classes that do implement Cloneable do so at variable
             // locations within the class hierarchy, so we're stuck having to
             // use reflection.
             Method cloneMethod = lookupMethod(value, "clone");
@@ -976,7 +976,7 @@ public class MenuRenderer extends HtmlBasicInputRenderer {
         Map<String, String[]> requestParameterValuesMap = context.getExternalContext().getRequestParameterValuesMap();
 
         if (requestParameterValuesMap.containsKey(clientId)) {
-            String newValues[] = requestParameterValuesMap.get(clientId);
+            String[] newValues = requestParameterValuesMap.get(clientId);
 
             if (newValues != null && newValues.length > 0) {
                 DisabledSelectItemValues disabledSelectItemValues = new DisabledSelectItemValues(context, component);

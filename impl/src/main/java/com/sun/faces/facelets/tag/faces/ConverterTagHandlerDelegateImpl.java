@@ -40,7 +40,7 @@ import jakarta.faces.view.facelets.TagHandlerDelegate;
  */
 public class ConverterTagHandlerDelegateImpl extends TagHandlerDelegate implements AttachedObjectHandler {
 
-    private ConverterHandler owner;
+    private final ConverterHandler owner;
 
     public ConverterTagHandlerDelegateImpl(ConverterHandler owner) {
         this.owner = owner;

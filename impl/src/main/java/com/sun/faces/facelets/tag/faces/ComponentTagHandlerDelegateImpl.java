@@ -61,13 +61,13 @@ import jakarta.faces.view.facelets.TagHandlerDelegate;
 
 public class ComponentTagHandlerDelegateImpl extends TagHandlerDelegate {
 
-    private ComponentHandler owner;
+    private final ComponentHandler owner;
 
     private final static Logger log = FacesLogger.FACELETS_COMPONENT.getLogger();
 
     private final TagAttribute binding;
 
-    protected String componentType;
+    protected final String componentType;
 
     protected final TagAttribute id;
 

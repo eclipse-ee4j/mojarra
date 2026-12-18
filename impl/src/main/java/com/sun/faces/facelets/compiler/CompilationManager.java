@@ -135,7 +135,7 @@ final class CompilationManager {
         }
 
         // don't carelessly add empty tags
-        if (value.length() == 0) {
+        if (value.isEmpty()) {
             return;
         }
 
@@ -156,7 +156,7 @@ final class CompilationManager {
         }
 
         // don't carelessly add empty tags
-        if (value.length() == 0) {
+        if (value.isEmpty()) {
             return;
         }
 
@@ -180,7 +180,7 @@ final class CompilationManager {
         }
 
         // don't carelessly add empty tags
-        if (text.length() == 0) {
+        if (text.isEmpty()) {
             return;
         }
 
@@ -247,7 +247,7 @@ final class CompilationManager {
                 throw new TagException(orig, "Unable to find interface for implementation.");
             }
 
-            // Cleare the parent tags
+            // Clear the parent tags
             units.clear();
             NamespaceUnit nsUnit = namespaceManager.toNamespaceUnit(tagLibrary);
             units.add(nsUnit);

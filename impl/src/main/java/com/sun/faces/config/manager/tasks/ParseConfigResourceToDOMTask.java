@@ -288,7 +288,7 @@ public class ParseConfigResourceToDOMTask implements Callable<DocumentInfo> {
 
         while (!isZeroLengthOrEmpty && -1 != is.read(buffer, 0, size)) {
             String bufferAsString = new String(buffer, CHAR_ENCODING).trim();
-            isZeroLengthOrEmpty = 0 == bufferAsString.length();
+            isZeroLengthOrEmpty = bufferAsString.isEmpty();
             buffer[0] = 0;
             for (int i = 1; i < size; i += i) {
                 arraycopy(buffer, 0, buffer, i, size - i < i ? size - i : i);
