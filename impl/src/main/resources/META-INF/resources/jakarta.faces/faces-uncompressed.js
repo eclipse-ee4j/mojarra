@@ -1110,86 +1110,58 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
         };
 
         /**
-         * Ajax Request Queue
+         * Ajax Request Queue: first in, first out.
          * @ignore
          */
-        const Queue = new function Queue() {
+        const Queue = function() {
 
-            // Create the internal queue
-            let queue = [];
-
-            // the amount of space at the front of the queue, initialized to zero
-            let queueSpace = 0;
-
-            /** Returns the size of this Queue. The size of a Queue is equal to the number
-             * of elements that have been enqueued minus the number of elements that have
-             * been dequeued.
-             * @ignore
-             */
-            this.getSize = function getSize() {
-                return queue.length - queueSpace;
-            };
+            // the queued elements, the oldest first
+            const elements = [];
 
             /**
-             * Returns true if this Queue is empty, and false otherwise. A Queue is empty
-             * if the number of elements that have been enqueued equals the number of
-             * elements that have been dequeued.
+             * Returns true if this Queue is empty, and false otherwise.
+             * @returns {boolean}
              * @ignore
              */
             this.isEmpty = function isEmpty() {
-                return (queue.length === 0);
+                return elements.length === 0;
             };
 
             /**
              * Enqueues the specified element in this Queue.
-             *
-             * @param element - the element to enqueue
+             * @param element the element to enqueue
              * @ignore
              */
             this.enqueue = function enqueue(element) {
-                queue.push(element);
+                elements.push(element);
             };
-
 
             /**
              * Dequeues an element from this Queue. The oldest element in this Queue is
              * removed and returned. If this Queue is empty then undefined is returned.
-             *
-             * @returns Object The element that was removed from the queue.
+             * @returns the element that was removed from the queue
              * @ignore
              */
             this.dequeue = function dequeue() {
-                // initialize the element to return to be undefined
-                let element = undefined;
-
-                // check whether the queue is empty
-                if (queue.length) {
-                    // fetch the oldest element in the queue
-                    element = queue[queueSpace];
-
-                    // update the amount of space and check whether a shift should occur
-                    if (++queueSpace * 2 >= queue.length) {
-                        // set the queue equal to the non-empty portion of the queue
-                        queue = queue.slice(queueSpace);
-                        // reset the amount of space at the front of the queue
-                        queueSpace = 0;
-                    }
-                }
-                // return the removed element
-                return element;
+                return elements.shift();
             };
 
             /**
-             * Returns the oldest element in this Queue. If this Queue is empty then
-             * undefined is returned. This function returns the same value as the dequeue
-             * function, but does not remove the returned element from this Queue.
+             * Returns the oldest element in this Queue, without removing it.
+             * If this Queue is empty then undefined is returned.
+             * @returns the oldest element of the queue
              * @ignore
              */
             this.getOldestElement = function getOldestElement() {
-                return queue.length ? queue[queueSpace] : undefined;
+                return elements[0];
             };
         };
 
+        /**
+         * Faces Ajax shared request queue
+         * (singleton, per spec)
+         */
+        const FACES_AJAX_QUEUE = new Queue();
 
         /**
          * AjaxEngine handles Ajax implementation details.
@@ -1211,7 +1183,7 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
             req.method = null;             // GET or POST
             req.status = null;             // Response Status Code From Server
             req.fromQueue = false;         // Indicates if the request was taken off the queue before being sent. This prevents the request from entering the queue redundantly.
-            req.que = Queue;               // the shared queue for requests (singleton, per spec)
+            req.que = FACES_AJAX_QUEUE;    // the shared queue for requests (singleton, per spec)
             req.xmlReq = new XMLHttpRequest(); // The real XMLHttpRequest Level2
 
             // Set up request/response state callbacks
