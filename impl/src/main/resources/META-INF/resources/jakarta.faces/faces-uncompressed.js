@@ -833,45 +833,51 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
         };
 
         /**
+         * The stylesheet links: rel is a space separated list of keywords, case insensitive; the type, if any, text/css.
+         * Without the rel check an icon or a manifest link would be added to the head as a stylesheet.
+         * A style preload with an onload is a stylesheet too: the onload is there to turn it into one once it is fetched.
+         * @ignore
+         */
+        var STYLESHEETS = "link[rel~='stylesheet' i][href]:not([type]), "
+                        + "link[rel~='stylesheet' i][href][type=''], "
+                        + "link[rel~='stylesheet' i][href][type='text/css' i], "
+                        + "link[rel~='preload' i][as='style' i][href][onload]";
+
+        /**
          * Add the stylesheets of an already parsed element to the head, skipping those already loaded.
          * Only link elements count: link markup within attribute values or text is not a stylesheet.
          * @param root the parsed element
          * @ignore
          */
         var runStylesheets = function runStylesheets(root) {
-            var links = root.getElementsByTagName("link");
+            // the stylesheets of the update: none, and the page is not even looked at
+            var links = root.querySelectorAll(STYLESHEETS);
+            if (links.length === 0) {
+                return;
+            }
 
-            // the head of the document, note that document.head do not always work
+            // the same url with another media is another stylesheet
+            var getKey = function getKey(link) {
+                return link.getAttribute("href") + " " + (link.getAttribute("media") || "");
+            };
+
+            // the stylesheets already in the page
+            var loadedLinks = document.querySelectorAll(STYLESHEETS);
+            var loadedStylesheets = [];
+            for (var i = 0; i < loadedLinks.length; i++) {
+                loadedStylesheets.push(getKey(loadedLinks[i]));
+            }
+
             var head = getHead();
-
-            var loadedStylesheetUrls = null;
-
-            for (var i = 0; i < links.length; i++) {
-                // skip links without href, or with a type other than text/css
-                var type = links[i].getAttribute("type");
-                var url = links[i].getAttribute("href");
-                if ((!!type && type !== "text/css") || !url) {
-                    continue;
-                }
-                if (loadedStylesheetUrls === null) {
-                    var loadedLinks = document.getElementsByTagName("link");
-                    loadedStylesheetUrls = [];
-
-                    for (var j = 0; j < loadedLinks.length; j++) {
-                        var loadedType = loadedLinks[j].getAttribute("type");
-                        var loadedUrl = loadedLinks[j].getAttribute("href");
-                        if ((!loadedType || loadedType === "text/css") && loadedUrl) {
-                            loadedStylesheetUrls.push(loadedUrl);
-                        }
+            for (var j = 0; j < links.length; j++) {
+                var key = getKey(links[j]);
+                if (links[j].getAttribute("href") && loadedStylesheets.indexOf(key) < 0) {
+                    loadedStylesheets.push(key);                    // the same stylesheet twice in one update is added once
+                    var linkNode = links[j].cloneNode(false);
+                    if (!linkNode.matches("[rel~='stylesheet' i]")) {
+                        linkNode.rel = "stylesheet";                // not left to its onload: a Content Security Policy may block that
                     }
-                }
-
-                if (loadedStylesheetUrls.indexOf(url) < 0) {
-                    // create stylesheet node
-                    var linkNode = links[i].cloneNode(false);
-                    linkNode.type = 'text/css';
-                    linkNode.rel = 'stylesheet';
-                    head.insertBefore(linkNode, null); // add it to end of the head (and don't remove it)
+                    head.appendChild(linkNode);                     // add it to the end of the head (and don't remove it)
                 }
             }
         };
