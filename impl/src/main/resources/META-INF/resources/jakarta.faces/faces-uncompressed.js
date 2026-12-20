@@ -388,16 +388,9 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
         };
 
         /**
-         * The start of the wrapper around the code of an inline script: "<!--" (script hiding,
-         * com.sun.faces.enableJSStyleHiding) or "//<![CDATA[" (XHTML content type), with any comment before it.
-         * @ignore
-         */
-        const SCRIPT_WRAPPER_START = /^\s*(<!--)*\s*(\/\/)*\s*(\/\*)*\s*\n*\**\n*\s*\*.*\n*\s*\*\/(<!\[CDATA\[)*/;
-
-        /**
-         * Run the given script elements in order, as the browser does with the scripts of a page:
-         * an external script is loaded once (not when the page already has it) and the following scripts wait for it,
-         * also when it fails to load; an inline script runs at once.
+         * Run the given script elements in order. The following scripts wait for an external script, also when it fails
+         * to load, as the browser does on a page load. An inline script runs at once.
+         * An external script is loaded only once: not when the page already has it, nor twice in one update.
          * @param {NodeList|Element[]} scripts the script elements, already removed from the markup
          * @ignore
          */
@@ -433,12 +426,8 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
                             head.appendChild(scriptNode);                           // add it to the end of the head (and don't remove it)
                             return;
                         }
-                    } else {
-                        // the code of the tag, without its wrapper
-                        const code = script.textContent.replace(SCRIPT_WRAPPER_START, EMPTY);
-                        if (code) {
-                            executeScriptWithNonce(head, code, nonce);
-                        }
+                    } else if (script.textContent) {
+                        executeScriptWithNonce(head, script.textContent, nonce);
                     }
                 }
             };
