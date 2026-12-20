@@ -130,6 +130,47 @@ describe("faces.ajax.response: script and link markup that is not an element", (
         expect(w.__scriptRuns).toEqual(["after"]);
     });
 
+    test("script after a script with src which fails to load still runs", () => {
+        update("div", '<script src="/test/b.js"></script><script>window.__scriptRuns.push("after")</script>');
+
+        expect(w.__scriptRuns).toEqual([]);
+        document.head.querySelector('script[src="/test/b.js"]')!.dispatchEvent(new Event("error"));
+        expect(w.__scriptRuns).toEqual(["after"]);
+    });
+
+    test("script with src which occurs twice in one update is added once", () => {
+        update("div", '<script src="/test/c.js"></script><script src="/test/c.js"></script><script>window.__scriptRuns.push("after")</script>');
+
+        expect(document.head.querySelectorAll('script[src="/test/c.js"]').length).toBe(1);
+        document.head.querySelector('script[src="/test/c.js"]')!.dispatchEvent(new Event("load"));
+        expect(w.__scriptRuns).toEqual(["after"]);
+    });
+
+    test.each([
+        ["script hiding", '\n<!--\nwindow.__scriptRuns.push(1)\n//-->'],
+        ["XHTML CDATA", '\n//<![CDATA[\nwindow.__scriptRuns.push(1)\n//]]]]><![CDATA[>\n'],
+        ["leading block comment", '\n/**\n * Comment.\n */\nwindow.__scriptRuns.push(1)'],
+        ["script hiding and block comment", '\n<!--\n/** Comment. */\nwindow.__scriptRuns.push(1)\n//-->'],
+    ])("inline script with %s is run", (_, code) => {
+        update("div", `<script>${code}</script>`);
+
+        expect(w.__scriptRuns).toEqual([1]);
+    });
+
+    test("inline script with code between two comments on one line is run completely", () => {
+        update("div", '<script>/** a */ window.__scriptRuns.push(1); /* b */ window.__scriptRuns.push(2)</script>');
+
+        expect(w.__scriptRuns).toEqual([1, 2]);
+    });
+
+    test("inline script with many leading blank lines does not stall the update", () => {
+        const start = performance.now();
+        update("div", `<script>${"\n        ".repeat(17)}window.__scriptRuns.push(1)</script>`);
+
+        expect(w.__scriptRuns).toEqual([1]);
+        expect(performance.now() - start).toBeLessThan(1000);
+    });
+
     test("insert: script markup in an attribute value is not run", () => {
         const target = document.createElement("div");
         target.id = "markupTarget";
