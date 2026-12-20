@@ -947,6 +947,7 @@ public class WebConfiguration {
         DisallowDoctypeDecl("com.sun.faces.disallowDoctypeDecl", false),
         UseFaceletsID("com.sun.faces.useFaceletsID",false),
         EnableStrictTagFileBodyClosure("com.sun.faces.enableStrictTagFileBodyClosure", false),
+        EnableStrictSelectItemsVar("com.sun.faces.enableStrictSelectItemsVar", false),
         ;
 
         private BooleanWebContextInitParameter alternate;

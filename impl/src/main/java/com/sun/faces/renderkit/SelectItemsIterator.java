@@ -16,6 +16,10 @@
 
 package com.sun.faces.renderkit;
 
+import static com.sun.faces.config.WebConfiguration.BooleanWebContextInitParameter.EnableStrictSelectItemsVar;
+
+import com.sun.faces.config.WebConfiguration;
+import com.sun.faces.config.WebConfiguration.BooleanWebContextInitParameter;
 import com.sun.faces.util.Util;
 import java.io.IOException;
 import java.io.NotSerializableException;
@@ -323,7 +327,7 @@ public final class SelectItemsIterator<T extends SelectItem> implements Iterator
 
         private MapIterator(FacesContext ctx, UISelectItems sourceComponent, Map<?, ?> map) {
 
-            super(sourceComponent);
+            super(ctx, sourceComponent);
             this.ctx = ctx;
             iterator = map.entrySet().iterator();
         }
@@ -384,6 +388,13 @@ public final class SelectItemsIterator<T extends SelectItem> implements Iterator
         private final String var;
 
         /**
+         * Whether the item attributes apply also to an element which has an item of its own.
+         *
+         * @see BooleanWebContextInitParameter#EnableStrictSelectItemsVar
+         */
+        private final boolean strictVar;
+
+        /**
          * The element which produced the item last returned by {@link #next()}, as
          * {@link SelectItemsIterator#currentElement()} describes.
          */
@@ -391,10 +402,11 @@ public final class SelectItemsIterator<T extends SelectItem> implements Iterator
 
         // -------------------------------------------------------- Constructors
 
-        protected GenericObjectSelectItemIterator(UISelectItems sourceComponent) {
+        protected GenericObjectSelectItemIterator(FacesContext ctx, UISelectItems sourceComponent) {
 
             this.sourceComponent = sourceComponent;
             var = (String) sourceComponent.getAttributes().get(VAR);
+            strictVar = var != null && WebConfiguration.getInstance(ctx.getExternalContext()).isOptionEnabled(EnableStrictSelectItemsVar);
 
         }
 
@@ -423,15 +435,16 @@ public final class SelectItemsIterator<T extends SelectItem> implements Iterator
         }
 
         /**
-         * Returns the select item for the given element. Without <code>var</code>, and for a <code>SelectItemGroup</code>,
-         * it is the given item of the element. Otherwise it is created from the attributes of the source component, with
-         * the given item of the element supplying the value of each attribute which is not set.
+         * Returns the select item for the given element. It is the given item of the element, if any, unless
+         * <code>var</code> is strict and the item is no <code>SelectItemGroup</code>. Otherwise it is created from the
+         * attributes of the source component, with the given item of the element supplying the value of each attribute
+         * which is not set.
          */
         protected SelectItem getSelectItemFor(FacesContext ctx, Object element, SelectItem elementItem) {
 
             currentElement = element;
 
-            if (elementItem != null && (var == null || elementItem instanceof SelectItemGroup)) {
+            if (elementItem != null && (!strictVar || elementItem instanceof SelectItemGroup)) {
                 return elementItem;
             }
 
@@ -567,7 +580,7 @@ public final class SelectItemsIterator<T extends SelectItem> implements Iterator
 
         private ArrayIterator(FacesContext ctx, UISelectItems sourceComponent, Object array) {
 
-            super(sourceComponent);
+            super(ctx, sourceComponent);
             this.ctx = ctx;
             this.array = array;
             count = Array.getLength(array);
@@ -616,7 +629,7 @@ public final class SelectItemsIterator<T extends SelectItem> implements Iterator
 
         private IterableItemIterator(FacesContext ctx, UISelectItems sourceComponent, Iterable<?> iterable) {
 
-            super(sourceComponent);
+            super(ctx, sourceComponent);
             this.ctx = ctx;
             iterator = iterable.iterator();
 

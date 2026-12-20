@@ -23,6 +23,11 @@
     version="5.0"
 >
 
+    <context-param>
+        <param-name>com.sun.faces.enableStrictSelectItemsVar</param-name>
+        <param-value>true</param-value>
+    </context-param>
+
     <servlet>
         <servlet-name>facesServlet</servlet-name>
         <servlet-class>jakarta.faces.webapp.FacesServlet</servlet-class>

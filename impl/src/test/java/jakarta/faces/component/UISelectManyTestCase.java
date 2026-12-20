@@ -16,6 +16,7 @@
 
 package jakarta.faces.component;
 
+import static com.sun.faces.config.WebConfiguration.BooleanWebContextInitParameter.EnableStrictSelectItemsVar;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -37,6 +38,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.sun.faces.config.WebConfiguration;
 import com.sun.faces.renderkit.SelectItemsIterator;
 
 import jakarta.el.ValueExpression;
@@ -534,13 +536,15 @@ public class UISelectManyTestCase extends UIInputTestCase {
     }
 
     /**
-     * With <code>var</code>, the item attributes of a UISelectItems apply also to a member which is a SelectItem, to a
+     * With a strict <code>var</code>, the item attributes of a UISelectItems apply also to a member which is a SelectItem, to a
      * single-valued SelectItem and to a Map.Entry of a Map value, in the renderkit iterator as well as in the iterator
      * which validation uses. Each attribute which is not set keeps the value of the SelectItem, or the value and key of
      * the Map.Entry. A SelectItemGroup member is kept as is.
      */
     @Test
     public void testSelectItemsIteratorVarAppliesToSelectItemAndMapEntry() {
+        enableStrictSelectItemsVar();
+
         SelectItem member = new SelectItem("1", "one", "first", true, false, true);
         SelectItemGroup group = new SelectItemGroup("group");
 
@@ -567,12 +571,14 @@ public class UISelectManyTestCase extends UIInputTestCase {
     }
 
     /**
-     * With <code>var</code>, each item gets the no selection option of its own member: that of a SelectItem member,
+     * With a strict <code>var</code>, each item gets the no selection option of its own member: that of a SelectItem member,
      * and none for a plain member after it, in both iterators. <code>noSelectionValue</code> marks the item with that
      * value in both iterators, and a SelectItem member without value is no match for it.
      */
     @Test
     public void testSelectItemsIteratorVarKeepsNoSelectionOptionPerMember() {
+        enableStrictSelectItemsVar();
+
         UISelectMany selectMany = new UISelectMany();
         UISelectItems mixed = selectItems(List.of(new SelectItem("", "Select", null, false, true, true), "a", "b"));
         mixed.getAttributes().put("var", "i");
@@ -591,6 +597,39 @@ public class UISelectManyTestCase extends UIInputTestCase {
         List<String> expectedMarked = List.of("null|Select|null|false|true|false", "x|x|null|false|true|true", "y|y|null|false|true|false");
         assertEquals(expectedMarked, describe(new SelectItemsIterator<>(facesContext, withValue)));
         assertEquals(expectedMarked, describe(new jakarta.faces.component.SelectItemsIterator(facesContext, withValue)));
+    }
+
+    /**
+     * By default, the item attributes of a UISelectItems with <code>var</code> are not evaluated for a member which is a
+     * SelectItem, for a single-valued SelectItem and for a Map value, in the renderkit iterator as well as in the
+     * iterator which validation uses. They apply to any other member.
+     */
+    @Test
+    public void testSelectItemsIteratorVarIgnoresSelectItemAndMapEntryByDefault() {
+        SelectItem member = new SelectItem("1", "one", "first", true, false, true);
+
+        UISelectMany selectMany = new UISelectMany();
+        for (Object value : List.of(List.of(member), member, Map.of("k", "v"))) {
+            selectMany.getChildren().add(selectItems(value, "#{i}", "#{i.missing}"));
+        }
+        selectMany.getChildren().add(selectItems(List.of("x"), "#{i}", "#{i}-label"));
+
+        List<String> expected = List.of("1|one|first|true|false|true", "1|one|first|true|false|true", "v|k|null|false|true|false",
+                "x|x-label|null|false|true|false");
+        assertEquals(expected, describe(new SelectItemsIterator<>(facesContext, selectMany)));
+        assertEquals(expected, describe(new jakarta.faces.component.SelectItemsIterator(facesContext, selectMany)));
+    }
+
+    private void enableStrictSelectItemsVar() {
+        WebConfiguration.getInstance(servletContext).overrideContextInitParameter(EnableStrictSelectItemsVar, true);
+    }
+
+    private UISelectItems selectItems(Object value, String itemValue, String itemLabel) {
+        UISelectItems items = selectItems(value);
+        items.getAttributes().put("var", "i");
+        items.setValueExpression("itemValue", expression(itemValue));
+        items.setValueExpression("itemLabel", expression(itemLabel));
+        return items;
     }
 
     private ValueExpression expression(String expression) {
