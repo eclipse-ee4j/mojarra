@@ -171,6 +171,57 @@ describe("faces.ajax.response: script and link markup that is not an element", (
         expect(performance.now() - start).toBeLessThan(1000);
     });
 
+    test("body update: only the stylesheet links are added to the head, each once", () => {
+        respond('<update id="jakarta.faces.ViewRoot"><![CDATA[<html xmlns="http://www.w3.org/1999/xhtml"><head>' +
+            '<link rel="icon" href="/test/style-icon.ico"/><link rel="preload" as="style" href="/test/style-preload.css"/>' +
+            '<link rel="Stylesheet" href="/test/style.css"/></head>' +
+            '<body><link rel="stylesheet" href="/test/style.css"/></body></html>]]></update>');
+
+        const added = Array.from(document.head.querySelectorAll('link[href^="/test/style"]'));
+        added.forEach(link => link.remove());
+        expect(added.map(link => link.getAttribute("href"))).toEqual(["/test/style.css"]);
+        expect(added[0].getAttribute("rel")).toBe("Stylesheet");
+    });
+
+    const addedStylesheets = (): string[][] => {
+        const added = Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[href^="/test/style"]'));
+        added.forEach(link => link.remove());
+        return added.map(link => [link.rel, link.getAttribute("href")!, link.media]);
+    };
+
+    const viewRootUpdate = (head: string) => `<update id="jakarta.faces.ViewRoot"><![CDATA[<html><head>${head}</head><body></body></html>]]></update>`;
+    const resourceUpdate = (head: string) => `<update id="jakarta.faces.Resource"><![CDATA[${head}]]></update>`;
+
+    describe.each([["view root", viewRootUpdate], ["resource", resourceUpdate]])("%s update", (_, updateOf) => {
+        test("style preload which its onload turns into a stylesheet is added as a stylesheet", () => {
+            respond(updateOf('<link rel="preload" href="/test/style.css" as="style" onload="this.onload=null;this.rel=\'stylesheet\'"/>' +
+                '<noscript><link rel="stylesheet" href="/test/style.css"/></noscript>'));
+
+            expect(addedStylesheets()).toEqual([["stylesheet", "/test/style.css", ""]]);
+        });
+
+        test("preload without onload, or of something else than a style, is not added", () => {
+            respond(updateOf('<link rel="preload" href="/test/style.css" as="style"/><link rel="preload" href="/test/style.woff2" as="font" onload="void 0"/>'));
+
+            expect(addedStylesheets()).toEqual([]);
+        });
+
+        test("same stylesheet with another media is added for each media, once", () => {
+            respond(updateOf('<link rel="stylesheet" href="/test/style.css" media="print"/><link rel="stylesheet" href="/test/style.css" media="screen"/>' +
+                '<link rel="stylesheet" href="/test/style.css" media="print"/>'));
+
+            expect(addedStylesheets()).toEqual([["stylesheet", "/test/style.css", "print"], ["stylesheet", "/test/style.css", "screen"]]);
+        });
+
+        test("stylesheet which the page has for another media only is added", () => {
+            document.head.insertAdjacentHTML("beforeend", '<link rel="stylesheet" href="/test/style.css" media="print"/>');
+
+            respond(updateOf('<link rel="stylesheet" href="/test/style.css" media="print"/><link rel="stylesheet" href="/test/style.css"/>'));
+
+            expect(addedStylesheets()).toEqual([["stylesheet", "/test/style.css", "print"], ["stylesheet", "/test/style.css", ""]]);
+        });
+    });
+
     test("insert: script markup in an attribute value is not run", () => {
         const target = document.createElement("div");
         target.id = "markupTarget";
