@@ -127,10 +127,11 @@ class Issue6177IT extends BaseIT {
     }
 
     /**
-     * With <code>var</code>, the item attributes of f:selectItems apply also to members which are SelectItem instances
-     * and to the Map.Entry of each item of a Map value. Validation sees the same values as the rendered options, so a
-     * postback with them passes, also for the inputs of h:selectManyCheckbox. An item attribute which is not set keeps
-     * the value of the SelectItem, also when <code>var</code> is set for the pass-through attributes only.
+     * With <code>com.sun.faces.enableStrictSelectItemsVar</code>, the item attributes of f:selectItems apply also to
+     * members which are SelectItem instances and to the Map.Entry of each item of a Map value. Validation sees the same
+     * values as the rendered options, so a postback with them passes, also for the inputs of h:selectManyCheckbox. An
+     * item attribute which is not set keeps the value of the SelectItem, also when <code>var</code> is set for the
+     * pass-through attributes only.
      */
     @Test
     void testVarAppliesToSelectItemMembersAndMapEntries() {

@@ -948,6 +948,7 @@ public class WebConfiguration {
         DisableOptionalELResolver("com.sun.faces.disableOptionalELResolver", false),
         DisableELResolverShortcuts("com.sun.faces.disableELResolverShortcuts", false),
         EnableStrictTagFileBodyClosure("com.sun.faces.enableStrictTagFileBodyClosure", false),
+        EnableStrictSelectItemsVar("com.sun.faces.enableStrictSelectItemsVar", false),
         ;
 
         private final BooleanWebContextInitParameter alternate;
