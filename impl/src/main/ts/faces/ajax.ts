@@ -310,8 +310,10 @@ export const ajax = (function() {
     };
 
     /**
-     * Run an array of script elements.
-     * @param scripts Array of script elements.
+     * Run the given script elements in order. The following scripts wait for an external script, also when it fails
+     * to load, as the browser does on a page load. An inline script runs at once.
+     * An external script is loaded only once: not when the page already has it, nor twice in one update.
+     * @param scripts Array of script elements, already removed from the markup.
      * @ignore
      */
     const runScripts = function runScripts(scripts: HTMLScriptElement[]): void {
@@ -319,107 +321,89 @@ export const ajax = (function() {
             return;
         }
 
-        const loadedScripts = document.getElementsByTagName("script") as HTMLCollectionOf<HTMLScriptElement>;
-        const loadedScriptUrls: string[] = [];
-
-        for (const scriptNode of Array.from(loadedScripts)) {
-            const url = scriptNode.getAttribute("src");
-            if (url) loadedScriptUrls.push(url);
-        }
-
         const head = getHead();
-        runScript(head, loadedScriptUrls, scripts, 0);
-    };
-
-    /**
-     * Run script at given index.
-     * @param head Document's head.
-     * @param loadedScriptUrls URLs of scripts which are already loaded.
-     * @param scripts Array of script elements.
-     * @param index Index of script to be loaded.
-     * @ignore
-     */
-    const runScript = function runScript(head: HTMLElement, loadedScriptUrls: string[], scripts: HTMLScriptElement[], index: number): void {
-        if (index >= scripts.length) {
-            return;
-        }
-
-        // Regex to remove leading cruft
-        const stripStart = /^\s*(<!--)*\s*(\/\/)*\s*(\/\*)*\s*\n*\**\n*\s*\*.*\n*\s*\*\/(<!\[CDATA\[)*/;
-
-        const scriptElement = scripts[index];
-        const url = scriptElement.getAttribute("src");
-        let scriptLoadedViaUrl = false;
-
         const nonce = getNonce();
 
-        if (url) {
-            // if this is already loaded, don't load it
-            // it's never necessary, and can make debugging difficult
-            if (loadedScriptUrls.indexOf(url) < 0) {
-                const scriptNode = document.createElement("script");
-                cloneAttributes(scriptNode, scriptElement);
-                scriptNode.nonce = nonce as string;
-                scriptNode.src = url;
-                scriptNode.onload = scriptNode.onerror = () => {
-                    runScript(head, loadedScriptUrls, scripts, index + 1);
-                };
-                head.appendChild(scriptNode); // append (and leave) at end of head
-                scriptLoadedViaUrl = true;
-            }
-        }
-        else if (scriptElement.textContent) {
-            // else get content of tag, without leading CDATA and such
-            const script = scriptElement.textContent.replace(stripStart, EMPTY);
-
-            if (!!script) {
-                executeScriptWithNonce(head, script, nonce);
-            }
+        // the urls of the external scripts already in the page: a Set, so each lookup does not scan them all
+        const loadedScriptUrls = new Set<string>();
+        for (const script of Array.from(document.querySelectorAll("script[src]"))) {
+            loadedScriptUrls.add(script.getAttribute("src")!);
         }
 
-        if (!scriptLoadedViaUrl) {
-            runScript(head, loadedScriptUrls, scripts, index + 1); // Run next script.
-        }
+        const runFrom = function runFrom(index: number): void {
+            // a loop, not a recursion per script: many inline scripts cannot overflow the stack
+            for (let i = index; i < scripts.length; i++) {
+                const script = scripts[i];
+                const url = script.getAttribute("src");
+
+                if (url) {
+                    // already loaded: loading it again is never necessary and makes debugging difficult
+                    if (!loadedScriptUrls.has(url)) {
+                        loadedScriptUrls.add(url); // the same script twice in one update is loaded once
+                        const scriptNode = document.createElement("script");
+                        cloneAttributes(scriptNode, script);
+                        scriptNode.nonce = nonce as string;
+                        scriptNode.src = url;
+                        scriptNode.onload = scriptNode.onerror = () => runFrom(i + 1); // the next scripts wait for this one, loaded or not, as on a page load
+                        head.appendChild(scriptNode); // add it to the end of the head (and don't remove it)
+                        return;
+                    }
+                }
+                else if (script.textContent) {
+                    executeScriptWithNonce(head, script.textContent, nonce);
+                }
+            }
+        };
+
+        runFrom(0);
     };
 
     /**
-     * Add a stylesheet link of an already parsed element to the end of the head, unless the document already has its URL.
-     * @param link the parsed link element
-     * @param loadedStylesheetUrls the URLs of the stylesheets which the document already has
+     * The stylesheet links: rel is a space separated list of keywords, case insensitive; the type, if any, text/css.
+     * Without the rel check an icon or a manifest link would be added to the head as a stylesheet.
+     * A style preload with an onload is a stylesheet too: the onload is there to turn it into one once it is fetched.
      * @ignore
      */
-    const runStylesheet = function runStylesheet(link: Element, loadedStylesheetUrls: string[]): void {
-        // skip links without href, or with a type other than text/css
-        const type = link.getAttribute("type");
-        const url = link.getAttribute("href");
-        if ((!!type && type !== "text/css") || !url || loadedStylesheetUrls.indexOf(url) >= 0) {
+    const STYLESHEETS = "link[rel~='stylesheet' i][href]:not([type]), "
+        + "link[rel~='stylesheet' i][href][type=''], "
+        + "link[rel~='stylesheet' i][href][type='text/css' i], "
+        + "link[rel~='preload' i][as='style' i][href][onload]";
+
+    /**
+     * Get the key which identifies a stylesheet: the same URL with another media is another stylesheet.
+     * @param link the link element
+     * @ignore
+     */
+    const getStylesheetKey = function getStylesheetKey(link: Element): string {
+        return link.getAttribute("href") + " " + (link.getAttribute("media") || EMPTY);
+    };
+
+    /**
+     * Add a stylesheet link of an already parsed element to the end of the head, unless the document already has it.
+     * @param link the parsed link element
+     * @param loadedStylesheets the keys of the stylesheets which the document already has
+     * @ignore
+     */
+    const runStylesheet = function runStylesheet(link: Element, loadedStylesheets: Set<string>): void {
+        const key = getStylesheetKey(link);
+        if (!link.matches(STYLESHEETS) || !link.getAttribute("href") || loadedStylesheets.has(key)) {
             return;
         }
 
-        // create stylesheet node
+        loadedStylesheets.add(key); // the same stylesheet twice in one update is added once
         const linkNode = link.cloneNode(false) as HTMLLinkElement;
-        linkNode.type = "text/css";
-        linkNode.rel = "stylesheet";
-        getHead().appendChild(linkNode); // add it to end of the head (and don't remove it)
-        loadedStylesheetUrls.push(url);
+        if (!linkNode.matches("[rel~='stylesheet' i]")) {
+            linkNode.rel = "stylesheet"; // not left to its onload: a Content Security Policy may block that
+        }
+        getHead().appendChild(linkNode); // add it to the end of the head (and don't remove it)
     };
 
     /**
-     * Get the URLs of the stylesheets which the document already has.
+     * Get the keys of the stylesheets which the document already has.
      * @ignore
      */
-    const getLoadedStylesheetUrls = function getLoadedStylesheetUrls(): string[] {
-        const loadedStylesheetUrls: string[] = [];
-
-        for (const linkNode of Array.from(document.getElementsByTagName("link"))) {
-            const linkNodeType = linkNode.getAttribute("type");
-            const url = linkNode.getAttribute("href");
-            if ((!linkNodeType || linkNodeType === "text/css") && url) {
-                loadedStylesheetUrls.push(url);
-            }
-        }
-
-        return loadedStylesheetUrls;
+    const getLoadedStylesheets = function getLoadedStylesheets(): Set<string> {
+        return new Set(Array.from(document.querySelectorAll(STYLESHEETS)).map(getStylesheetKey));
     };
 
     /**
@@ -429,16 +413,16 @@ export const ajax = (function() {
      * @ignore
      */
     const runStylesheets = function runStylesheets(root: Element): void {
-        const loadedStylesheetUrls = getLoadedStylesheetUrls();
+        const loadedStylesheets = getLoadedStylesheets();
 
         for (const link of Array.from(root.getElementsByTagName("link"))) {
-            runStylesheet(link, loadedStylesheetUrls);
+            runStylesheet(link, loadedStylesheets);
         }
     };
 
     /**
      * Append the stylesheet links and inline style elements of an already parsed element to the end of the head, in their order in the markup.
-     * A link is skipped when the document already has its URL. An inline style element has no URL to identify it, so it is always appended.
+     * A link is skipped when it is no stylesheet, or when the document already has it. An inline style element has no URL to identify it, so it is always appended.
      * Only link and style elements count: their markup within attribute values or text is not a stylesheet.
      * @param root the parsed element
      * @ignore
@@ -446,11 +430,11 @@ export const ajax = (function() {
     const runResourceStylesheets = function runResourceStylesheets(root: Element): void {
         const head = getHead();
         const nonce = getNonce();
-        const loadedStylesheetUrls = getLoadedStylesheetUrls();
+        const loadedStylesheets = getLoadedStylesheets();
 
         for (const stylesheet of Array.from(root.querySelectorAll("link, style"))) {
             if (stylesheet.nodeName.toLowerCase() === "link") {
-                runStylesheet(stylesheet, loadedStylesheetUrls);
+                runStylesheet(stylesheet, loadedStylesheets);
                 continue;
             }
 
