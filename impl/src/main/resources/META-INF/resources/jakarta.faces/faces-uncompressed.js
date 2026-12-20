@@ -437,12 +437,14 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
 
         /**
          * The stylesheet links: rel is a space separated list of keywords, case insensitive; the type, if any, text/css.
-         * Without the rel check an icon or a preload link would be added to the head as a stylesheet.
+         * Without the rel check an icon or a manifest link would be added to the head as a stylesheet.
+         * A style preload with an onload is a stylesheet too: the onload is there to turn it into one once it is fetched.
          * @ignore
          */
         const STYLESHEETS = "link[rel~='stylesheet' i][href]:not([type]), "
                           + "link[rel~='stylesheet' i][href][type=''], "
-                          + "link[rel~='stylesheet' i][href][type='text/css' i]";
+                          + "link[rel~='stylesheet' i][href][type='text/css' i], "
+                          + "link[rel~='preload' i][as='style' i][href][onload]";
 
         /**
          * Add the stylesheets of an already parsed element to the head, skipping those already loaded.
@@ -457,18 +459,25 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
                 return;
             }
 
-            // the urls of the stylesheets already in the page: a Set, so each lookup does not scan them all
-            const loadedStylesheetUrls = new Set();
+            // the same url with another media is another stylesheet
+            const getKey = (link) => link.getAttribute("href") + " " + (link.getAttribute("media") || EMPTY);
+
+            // the stylesheets already in the page: a Set, so each lookup does not scan them all
+            const loadedStylesheets = new Set();
             for (const link of document.querySelectorAll(STYLESHEETS)) {
-                loadedStylesheetUrls.add(link.getAttribute("href"));
+                loadedStylesheets.add(getKey(link));
             }
 
             const head = getHead();
             for (const link of links) {
-                const url = link.getAttribute("href");
-                if (url && !loadedStylesheetUrls.has(url)) {
-                    loadedStylesheetUrls.add(url);                  // the same stylesheet twice in one update is added once
-                    head.appendChild(link.cloneNode(false));        // add it to the end of the head (and don't remove it)
+                const key = getKey(link);
+                if (link.getAttribute("href") && !loadedStylesheets.has(key)) {
+                    loadedStylesheets.add(key);                     // the same stylesheet twice in one update is added once
+                    const linkNode = link.cloneNode(false);
+                    if (!linkNode.matches("[rel~='stylesheet' i]")) {
+                        linkNode.rel = "stylesheet";                // not left to its onload: a Content Security Policy may block that
+                    }
+                    head.appendChild(linkNode);                     // add it to the end of the head (and don't remove it)
                 }
             }
         };
