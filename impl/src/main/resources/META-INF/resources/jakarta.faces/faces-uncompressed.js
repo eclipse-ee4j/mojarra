@@ -388,8 +388,10 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
         };
 
         /**
-         * Run an array of script elements.
-         * @param scripts Array of script elements.
+         * Run the given script elements in order. The following scripts wait for an external script, also when it fails
+         * to load, as the browser does on a page load. An inline script runs at once.
+         * An external script is loaded only once: not when the page already has it, nor twice in one update.
+         * @param {NodeList|Element[]} scripts the script elements, already removed from the markup
          * @ignore
          */
         const runScripts = function runScripts(scripts) {
@@ -397,72 +399,40 @@ if (!((window.faces && faces.specversion && faces.specversion >= parseInt('#{app
                 return;
             }
 
-            const loadedScripts = document.getElementsByTagName("script");
-            const loadedScriptUrls = [];
-
-            for ( const scriptNode of loadedScripts ) {
-                const url = scriptNode.getAttribute("src");
-                if (url) loadedScriptUrls.push(url);
-            }
-
             const head = getHead();
-            runScript(head, loadedScriptUrls, scripts, 0);
-        };
-
-        /**
-         * Run script at given index.
-         * @param head Document's head.
-         * @param loadedScriptUrls URLs of scripts which are already loaded.
-         * @param scripts Array of script elements.
-         * @param index Index of script to be loaded.
-         * @ignore
-         */
-        const runScript = function runScript(head, loadedScriptUrls, scripts, index) {
-            if (index >= scripts.length) {
-                return;
-            }
-
-            // Regex to remove leading cruft
-            const stripStart = /^\s*(<!--)*\s*(\/\/)*\s*(\/\*)*\s*\n*\**\n*\s*\*.*\n*\s*\*\/(<!\[CDATA\[)*/;
-
-            const scriptLoadedStates = [ 'loaded','complete' ];
-
-            const scriptElement = scripts[index];
-            const url = scriptElement.getAttribute("src");
-            let scriptLoadedViaUrl = false;
-
             const nonce = getNonce();
 
-            if (url) {
-                // if this is already loaded, don't load it
-                // it's never necessary, and can make debugging difficult
-                if (loadedScriptUrls.indexOf(url) < 0) {
-                    // create script node
-                    let scriptNode = document.createElement('script');
-                    cloneAttributes(scriptNode, scriptElement);
-                    scriptNode.nonce = nonce;
-                    scriptNode.src = url; // add the src to the script node
-                    scriptNode.onload = scriptNode.onreadystatechange = function(_, abort) {
-                        if (abort || !scriptNode.readyState || scriptLoadedStates.includes(scriptNode.readyState) ) {
-                            scriptNode = null;                                           // why?
-                            runScript(head, loadedScriptUrls, scripts, index + 1); // Run next script.
+            // the urls of the external scripts already in the page: a Set, so each lookup does not scan them all
+            const loadedScriptUrls = new Set();
+            for (const script of document.querySelectorAll("script[src]")) {
+                loadedScriptUrls.add(script.getAttribute("src"));
+            }
+
+            const runFrom = function runFrom(index) {
+                // a loop, not a recursion per script: many inline scripts cannot overflow the stack
+                for (let i = index; i < scripts.length; i++) {
+                    const script = scripts[i];
+                    const url = script.getAttribute("src");
+
+                    if (url) {
+                        // already loaded: loading it again is never necessary and makes debugging difficult
+                        if (!loadedScriptUrls.has(url)) {
+                            loadedScriptUrls.add(url);                              // the same script twice in one update is loaded once
+                            const scriptNode = document.createElement("script");
+                            cloneAttributes(scriptNode, script);
+                            scriptNode.nonce = nonce;
+                            scriptNode.src = url;
+                            scriptNode.onload = scriptNode.onerror = () => runFrom(i + 1);  // the next scripts wait for this one, loaded or not, as on a page load
+                            head.appendChild(scriptNode);                           // add it to the end of the head (and don't remove it)
+                            return;
                         }
-                    };
-                    head.appendChild(scriptNode); // add it to end of the head (and don't remove it)
-                    scriptLoadedViaUrl = true;
+                    } else if (script.textContent) {
+                        executeScriptWithNonce(head, script.textContent, nonce);
+                    }
                 }
-            } else if (scriptElement.textContent) {
-                // else get content of tag, without leading CDATA and such
-                const script = scriptElement.textContent.replace(stripStart, EMPTY);
+            };
 
-                if (!!script) {
-                    executeScriptWithNonce(head, script, nonce);
-                }
-            }
-
-            if (!scriptLoadedViaUrl) {
-                runScript(head, loadedScriptUrls, scripts, index + 1); // Run next script.
-            }
+            runFrom(0);
         };
 
         /**
