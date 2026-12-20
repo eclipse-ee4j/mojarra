@@ -779,8 +779,10 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
         };
 
         /**
-         * Run an array of script elements.
-         * @param scripts Array of script elements.
+         * Run the given script elements in order. The following scripts wait for an external script, also when it fails
+         * to load, as the browser does on a page load. An inline script runs at once.
+         * An external script is loaded only once: not when the page already has it, nor twice in one update.
+         * @param {NodeList|Element[]} scripts the script elements, already removed from the markup
          * @ignore
          */
         var runScripts = function runScripts(scripts) {
@@ -788,75 +790,46 @@ if (!((faces && faces.specversion && faces.specversion >= parseInt('#{applicatio
                 return;
             }
 
-            var loadedScripts = document.getElementsByTagName("script");
-            var loadedScriptUrls = [];
-
-            for (var i = 0; i < loadedScripts.length; i++) {
-                var scriptNode = loadedScripts[i];
-                var url = scriptNode.getAttribute("src");
-
-                if (url) {
-                    loadedScriptUrls.push(url);
-                }
-            }
-
             var head = getHead();
-            runScript(head, loadedScriptUrls, scripts, 0);
-        };
-
-        /**
-         * Run script at given index.
-         * @param head Document's head.
-         * @param loadedScriptUrls URLs of scripts which are already loaded.
-         * @param scripts Array of script elements.
-         * @param index Index of script to be loaded.
-         * @ignore
-         */
-        var runScript = function runScript(head, loadedScriptUrls, scripts, index) {
-            if (index >= scripts.length) {
-                return;
-            }
-
-            // Regex to remove leading cruft
-            var stripStart = /^\s*(<!--)*\s*(\/\/)*\s*(\/\*)*\s*\n*\**\n*\s*\*.*\n*\s*\*\/(<!\[CDATA\[)*/;
-
-            var scriptElement = scripts[index];
-            var url = scriptElement.getAttribute("src");
-            var scriptLoadedViaUrl = false;
-
             var nonce = getNonce();
 
-            if (url) {
-                // if this is already loaded, don't load it
-                // it's never necessary, and can make debugging difficult
-                if (loadedScriptUrls.indexOf(url) < 0) {
-                    // create script node
-                    var scriptNode = document.createElement('script');
-                    cloneAttributes(scriptNode, scriptElement);
-                    scriptNode.nonce = nonce;
-                    scriptNode.src = url; // add the src to the script node
-                    scriptNode.onload = scriptNode.onreadystatechange = function(_, abort) {
-                        if (abort || !scriptNode.readyState || /loaded|complete/.test(scriptNode.readyState)) {
-                            scriptNode.onload = scriptNode.onreadystatechange = null; // IE memory leak fix.
-                            scriptNode = null;
-                            runScript(head, loadedScriptUrls, scripts, index + 1); // Run next script.
+            // the urls of the external scripts already in the page
+            var loadedScripts = document.getElementsByTagName("script");
+            var loadedScriptUrls = [];
+            for (var i = 0; i < loadedScripts.length; i++) {
+                var loadedScriptUrl = loadedScripts[i].getAttribute("src");
+                if (loadedScriptUrl) {
+                    loadedScriptUrls.push(loadedScriptUrl);
+                }
+            }
+
+            var runFrom = function runFrom(index) {
+                // a loop, not a recursion per script: many inline scripts cannot overflow the stack
+                for (var i = index; i < scripts.length; i++) {
+                    var script = scripts[i];
+                    var url = script.getAttribute("src");
+
+                    if (url) {
+                        // already loaded: loading it again is never necessary and makes debugging difficult
+                        if (loadedScriptUrls.indexOf(url) < 0) {
+                            loadedScriptUrls.push(url); // the same script twice in one update is loaded once
+                            var scriptNode = document.createElement('script');
+                            cloneAttributes(scriptNode, script);
+                            scriptNode.nonce = nonce;
+                            scriptNode.src = url;
+                            scriptNode.onload = scriptNode.onerror = function() {
+                                runFrom(i + 1); // the next scripts wait for this one, loaded or not, as on a page load
+                            };
+                            head.appendChild(scriptNode); // add it to the end of the head (and don't remove it)
+                            return;
                         }
-                    };
-                    head.appendChild(scriptNode); // add it to end of the head (and don't remove it)
-                    scriptLoadedViaUrl = true;
+                    } else if (script.textContent) {
+                        executeScriptWithNonce(head, script.textContent, nonce);
+                    }
                 }
-            } else if (scriptElement.textContent) {
-                // else get content of tag, without leading CDATA and such
-                var script = scriptElement.textContent.replace(stripStart,"");
+            };
 
-                if (!!script) {
-                    executeScriptWithNonce(head, script, nonce);
-                }
-            }
-
-            if (!scriptLoadedViaUrl) {
-                runScript(head, loadedScriptUrls, scripts, index + 1); // Run next script.
-            }
+            runFrom(0);
         };
 
         /**
