@@ -44,6 +44,7 @@ import com.sun.faces.util.Util;
 import jakarta.enterprise.context.ContextNotActiveException;
 import jakarta.enterprise.context.spi.Context;
 import jakarta.enterprise.context.spi.CreationalContext;
+import jakarta.enterprise.inject.Any;
 import jakarta.enterprise.inject.spi.Annotated;
 import jakarta.enterprise.inject.spi.Bean;
 import jakarta.enterprise.inject.spi.BeanManager;
@@ -477,6 +478,31 @@ public final class CdiUtils {
     }
 
     /**
+     * Returns the contextual instance behind the given CDI client proxy.
+     * @param beanManager the involved CDI bean manager, may be null
+     * @param object the object which may be a client proxy
+     * @return the current contextual instance if the object is the client proxy of a class based bean, otherwise the object itself
+     */
+    public static Object getContextualInstance(BeanManager beanManager, Object object) {
+        if (beanManager == null || object == null) {
+            return object;
+        }
+
+        // The class of a client proxy is a generated subclass of the bean class.
+        for (Class<?> type = object.getClass().getSuperclass(); type != null && type != Object.class; type = type.getSuperclass()) {
+            for (Bean<?> bean : beanManager.getBeans(type, Any.Literal.INSTANCE)) {
+                if (bean.getBeanClass() == type && beanManager.isNormalScope(bean.getScope()) && isScopeActive(beanManager, bean.getScope())
+                        && getReferenceInstance(beanManager, type, bean).getClass() == object.getClass()) {
+                    Object instance = beanManager.getContext(bean.getScope()).get(bean);
+                    return instance != null ? instance : object;
+                }
+            }
+        }
+
+        return object;
+    }
+
+    /**
      * Finds an annotation in an Annotated, taking stereo types into account
      *
      * @param <A> the generic annotation type
@@ -594,8 +620,10 @@ public final class CdiUtils {
      * @return whether given scope is active
      */
     public static <S extends Annotation> boolean isScopeActive(Class<S> scope) {
-        BeanManager beanManager = Util.getCdiBeanManager(FacesContext.getCurrentInstance());
+        return isScopeActive(Util.getCdiBeanManager(FacesContext.getCurrentInstance()), scope);
+    }
 
+    private static boolean isScopeActive(BeanManager beanManager, Class<? extends Annotation> scope) {
         try {
             Context context = beanManager.getContext(scope);
             return context.isActive();
