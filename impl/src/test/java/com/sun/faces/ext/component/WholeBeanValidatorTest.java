@@ -206,7 +206,7 @@ class WholeBeanValidatorTest extends JUnitFacesTestCaseBase {
     private SeContainer startContainer() {
         SeContainer container = SeContainerInitializer.newInstance().disableDiscovery()
                 .enableInterceptors(TracedInterceptor.class).enableDecorators(BoundsDecorator.class)
-                .addBeanClasses(ScopedRange.class, TypedRange.class, InterceptedRange.class, DecoratedRange.class, RangeProducer.class,
+                .addBeanClasses(ObjectTypedBean.class, ScopedRange.class, TypedRange.class, InterceptedRange.class, DecoratedRange.class, RangeProducer.class,
                         SubclassProducer.class, TracedInterceptor.class, BoundsDecorator.class)
                 .initialize();
         facesContext.getAttributes().put(RIConstants.CDI_BEAN_MANAGER, mock(ELAwareBeanManager.class, delegatesTo(container.getBeanManager())));
@@ -320,6 +320,12 @@ class WholeBeanValidatorTest extends JUnitFacesTestCaseBase {
     @ApplicationScoped
     public static class ScopedRange extends ContainerRange {
         private static final long serialVersionUID = 1L;
+    }
+
+    @ApplicationScoped
+    @Typed
+    public static class ObjectTypedBean {
+
     }
 
     @Named("typedRange")

@@ -521,7 +521,7 @@ public final class CdiUtils {
     private static boolean isClientProxy(BeanManager beanManager, Bean<?> bean, Object object) {
         try {
             return getReferenceInstance(beanManager, Object.class, bean) == object;
-        } catch (UnproxyableResolutionException ignore) {
+        } catch (UnproxyableResolutionException | IllegalArgumentException ignore) {
             return false;
         }
     }
