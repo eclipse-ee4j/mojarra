@@ -23,8 +23,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -34,10 +38,21 @@ import com.sun.faces.RIConstants;
 import com.sun.faces.junit.JUnitFacesTestCaseBase;
 import com.sun.faces.mock.MockRenderKit;
 
+import jakarta.annotation.PostConstruct;
+import jakarta.decorator.Decorator;
+import jakarta.decorator.Delegate;
 import jakarta.el.ValueExpression;
 import jakarta.el.ValueReference;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.context.Dependent;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.enterprise.context.spi.Context;
+import jakarta.enterprise.inject.Produces;
+import jakarta.enterprise.inject.Typed;
+import jakarta.enterprise.inject.UnproxyableResolutionException;
+import jakarta.enterprise.inject.Vetoed;
+import jakarta.enterprise.inject.se.SeContainer;
+import jakarta.enterprise.inject.se.SeContainerInitializer;
 import jakarta.enterprise.inject.spi.Bean;
 import jakarta.enterprise.inject.spi.BeanManager;
 import jakarta.faces.FactoryFinder;
@@ -46,13 +61,25 @@ import jakarta.faces.component.UIInput;
 import jakarta.faces.component.UIViewRoot;
 import jakarta.faces.render.RenderKitFactory;
 import jakarta.faces.validator.ValidatorException;
+import jakarta.inject.Inject;
+import jakarta.inject.Named;
+import jakarta.interceptor.AroundInvoke;
+import jakarta.interceptor.Interceptor;
+import jakarta.interceptor.InterceptorBinding;
+import jakarta.interceptor.InvocationContext;
 import jakarta.validation.Constraint;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 import jakarta.validation.Payload;
 
+import net.bytebuddy.ByteBuddy;
+import net.bytebuddy.description.modifier.SyntheticState;
+import net.bytebuddy.description.modifier.Visibility;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * {@code f:validateWholeBean} on a normal scoped CDI bean, which the EL resolves to a client proxy. CDI leaves all methods
@@ -60,6 +87,8 @@ import org.junit.jupiter.api.Test;
  * contextual instance and is therefore not equal to itself.
  */
 class WholeBeanValidatorTest extends JUnitFacesTestCaseBase {
+
+    private static final int LIMIT = 10;
 
     private final Range instance = new Range();
     private final BeanManager beanManager = mock(BeanManager.class);
@@ -91,12 +120,54 @@ class WholeBeanValidatorTest extends JUnitFacesTestCaseBase {
         assertEquals(0, instance.max);
     }
 
+    /**
+     * The contextual instance of an intercepted bean may be an instance of a generated subclass without state of its own.
+     */
+    @Test
+    void aBeanIsValidatedWithTheStateOfTheInstanceToWhichItsContextualInstanceDelegates() throws Exception {
+        LimitedRange delegate = new LimitedRange();
+        delegate.limit = 3;
+        Class<? extends LimitedRange> generatedClass = new ByteBuddy().subclass(LimitedRange.class).modifiers(Visibility.PUBLIC, SyntheticState.SYNTHETIC)
+                .defineField("delegate", LimitedRange.class, Visibility.PUBLIC).make().load(getClass().getClassLoader()).getLoaded();
+        LimitedRange generated = generatedClass.getConstructor().newInstance();
+        generatedClass.getField("delegate").set(generated, delegate);
+        Range proxy = clientProxy(LimitedRange.class, generated);
+
+        assertDoesNotThrow(() -> validate(proxy, 2, 3));
+        assertThrows(ValidatorException.class, () -> validate(proxy, 2, 4));
+        assertEquals(0, delegate.getMax());
+    }
+
+    @Test
+    void anUnproxyableBeanDoesNotPreventTheValidation() {
+        clientProxy();
+        when(beanManager.getReference(any(), any(), any())).thenThrow(new UnproxyableResolutionException());
+
+        assertThrows(ValidatorException.class, () -> validate(instance, 3, 2));
+    }
+
+    @Test
+    void noClientProxyIsObtainedOfABeanOfAnotherType() {
+        clientProxy(LimitedRange.class, new LimitedRange(), LimitedRange.class);
+
+        assertThrows(ValidatorException.class, () -> validate(instance, 3, 2));
+        verify(beanManager, never()).getReference(any(), any(), any());
+    }
+
     @Test
     void anInvalidPlainBeanIsRejectedAndNotModified() {
         assertThrows(ValidatorException.class, () -> validate(instance, 3, 2));
 
         assertEquals(0, instance.min);
         assertEquals(0, instance.max);
+    }
+
+    /**
+     * The value expression of an input can have a null base as well, such as <code>#{foo}</code>.
+     */
+    @Test
+    void aNullBeanIsNotValidated() {
+        assertDoesNotThrow(() -> validate(null, 3, 2));
     }
 
     /**
@@ -110,6 +181,34 @@ class WholeBeanValidatorTest extends JUnitFacesTestCaseBase {
 
         assertThrows(ValidatorException.class, () -> validate(limited, 2, 3));
         assertEquals(0, limited.getMax());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "scopedRange", "typedRange", "interceptedRange", "decoratedRange", "producedRange", "producedInterface", "producedGeneric",
+            "producedSubclass" })
+    void aBeanOfACdiContainerIsValidatedWithItsOwnStateAndNotModified(String name) {
+        try (SeContainer container = startContainer()) {
+            BeanManager containerBeanManager = container.getBeanManager();
+            Bean<?> bean = containerBeanManager.resolve(containerBeanManager.getBeans(name));
+            Bounds proxy = (Bounds) containerBeanManager.getReference(bean, Object.class, containerBeanManager.createCreationalContext(bean));
+
+            assertDoesNotThrow(() -> validate(proxy, 2, LIMIT));
+            assertThrows(ValidatorException.class, () -> validate(proxy, 3, 2));
+            assertThrows(ValidatorException.class, () -> validate(proxy, 2, LIMIT + 1));
+
+            assertEquals(0, proxy.getMin());
+            assertEquals(0, proxy.getMax());
+        }
+    }
+
+    private SeContainer startContainer() {
+        SeContainer container = SeContainerInitializer.newInstance().disableDiscovery()
+                .enableInterceptors(TracedInterceptor.class).enableDecorators(BoundsDecorator.class)
+                .addBeanClasses(ScopedRange.class, TypedRange.class, InterceptedRange.class, DecoratedRange.class, RangeProducer.class,
+                        SubclassProducer.class, TracedInterceptor.class, BoundsDecorator.class)
+                .initialize();
+        externalContext.getApplicationMap().put(RIConstants.CDI_BEAN_MANAGER, container.getBeanManager());
+        return container;
     }
 
     private void validate(Object bean, int min, int max) {
@@ -136,27 +235,43 @@ class WholeBeanValidatorTest extends JUnitFacesTestCaseBase {
     }
 
     private Range clientProxy() {
-        Range proxy = new RangeClientProxy(instance);
+        return clientProxy(Range.class, instance);
+    }
+
+    private Range clientProxy(Class<?> beanClass, Range contextualInstance) {
+        return clientProxy(beanClass, contextualInstance, Range.class);
+    }
+
+    private Range clientProxy(Class<?> beanClass, Range contextualInstance, Class<?> beanType) {
+        Range proxy = new RangeClientProxy(contextualInstance);
         Bean<?> bean = mock(Bean.class);
         Context context = mock(Context.class);
-        doReturn(Range.class).when(bean).getBeanClass();
+        doReturn(beanClass).when(bean).getBeanClass();
+        doReturn(Set.of(beanType, Object.class)).when(bean).getTypes();
         doReturn(RequestScoped.class).when(bean).getScope();
-        when(beanManager.getBeans(eq(Range.class), any())).thenReturn(Set.of(bean));
+        when(beanManager.getBeans(eq(Object.class), any())).thenReturn(Set.of(bean));
         when(beanManager.isNormalScope(RequestScoped.class)).thenReturn(true);
         when(beanManager.getContext(RequestScoped.class)).thenReturn(context);
         when(beanManager.getReference(eq(bean), any(), any())).thenReturn(proxy);
         when(context.isActive()).thenReturn(true);
-        doReturn(instance).when(context).get(bean);
+        doReturn(contextualInstance).when(context).get(eq(bean), any());
         return proxy;
     }
 
+    public interface Bounds {
+        int getMin();
+
+        int getMax();
+    }
+
     @ValidRange
-    public static class Range implements Serializable {
+    public static class Range implements Bounds, Serializable {
         private static final long serialVersionUID = 1L;
 
         private int min;
         private int max;
 
+        @Override
         public int getMin() {
             return min;
         }
@@ -165,6 +280,7 @@ class WholeBeanValidatorTest extends JUnitFacesTestCaseBase {
             this.min = min;
         }
 
+        @Override
         public int getMax() {
             return max;
         }
@@ -181,11 +297,144 @@ class WholeBeanValidatorTest extends JUnitFacesTestCaseBase {
     public static class LimitedRange extends Range {
         private static final long serialVersionUID = 1L;
 
-        private int limit;
+        protected int limit;
 
         @Override
         boolean isValid() {
             return super.isValid() && getMax() <= limit;
+        }
+    }
+
+    public abstract static class ContainerRange extends LimitedRange {
+        private static final long serialVersionUID = 1L;
+
+        @PostConstruct
+        public void init() {
+            limit = LIMIT;
+        }
+    }
+
+    @Named("scopedRange")
+    @ApplicationScoped
+    public static class ScopedRange extends ContainerRange {
+        private static final long serialVersionUID = 1L;
+    }
+
+    @Named("typedRange")
+    @Typed(Bounds.class)
+    @ApplicationScoped
+    public static class TypedRange extends ContainerRange {
+        private static final long serialVersionUID = 1L;
+    }
+
+    @Named("decoratedRange")
+    @ApplicationScoped
+    public static class DecoratedRange extends ContainerRange {
+        private static final long serialVersionUID = 1L;
+    }
+
+    @Decorator
+    public abstract static class BoundsDecorator implements Bounds, Serializable {
+        private static final long serialVersionUID = 1L;
+
+        @Inject
+        @Delegate
+        @Named("decoratedRange")
+        private Bounds delegate;
+
+        @Override
+        public int getMax() {
+            return delegate.getMax();
+        }
+    }
+
+    /**
+     * The private {@code readObject()} is not accessible to the subclass which Weld generates for the interceptor.
+     */
+    @Named("interceptedRange")
+    @Traced
+    @ApplicationScoped
+    public static class InterceptedRange extends ContainerRange {
+        private static final long serialVersionUID = 1L;
+
+        private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
+            input.defaultReadObject();
+        }
+    }
+
+    @Vetoed
+    public static class ProducedRange<T> extends ContainerRange {
+        private static final long serialVersionUID = 1L;
+
+        static <T> ProducedRange<T> create() {
+            ProducedRange<T> range = new ProducedRange<>();
+            range.init();
+            return range;
+        }
+    }
+
+    @ApplicationScoped
+    public static class RangeProducer {
+        @Produces
+        @Named("producedRange")
+        @ApplicationScoped
+        public ContainerRange produceClass() {
+            return ProducedRange.create();
+        }
+
+        @Produces
+        @Named("producedInterface")
+        @ApplicationScoped
+        public Bounds produceInterface() {
+            return ProducedRange.create();
+        }
+
+        @Produces
+        @Named("producedGeneric")
+        @ApplicationScoped
+        public ProducedRange<String> produceGeneric() {
+            return ProducedRange.create();
+        }
+    }
+
+    /**
+     * The bean class of a producer method is its declaring class, which is here the superclass of the produced instance.
+     */
+    @Dependent
+    public static class SubclassProducer extends Range {
+        private static final long serialVersionUID = 1L;
+
+        @Produces
+        @Named("producedSubclass")
+        @ApplicationScoped
+        public static SubclassProducer produce() {
+            return new ProducedSubclass();
+        }
+    }
+
+    @Vetoed
+    public static class ProducedSubclass extends SubclassProducer {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        boolean isValid() {
+            return super.isValid() && getMax() <= LIMIT;
+        }
+    }
+
+    @InterceptorBinding
+    @Retention(RetentionPolicy.RUNTIME)
+    public @interface Traced {
+    }
+
+    @Traced
+    @Interceptor
+    public static class TracedInterceptor implements Serializable {
+        private static final long serialVersionUID = 1L;
+
+        @AroundInvoke
+        public Object proceed(InvocationContext context) throws Exception {
+            return context.proceed();
         }
     }
 

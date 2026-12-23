@@ -20,6 +20,9 @@ import static java.util.Optional.empty;
 import static java.util.stream.Collectors.toSet;
 
 import java.lang.annotation.Annotation;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -45,6 +48,7 @@ import jakarta.enterprise.context.ContextNotActiveException;
 import jakarta.enterprise.context.spi.Context;
 import jakarta.enterprise.context.spi.CreationalContext;
 import jakarta.enterprise.inject.Any;
+import jakarta.enterprise.inject.UnproxyableResolutionException;
 import jakarta.enterprise.inject.spi.Annotated;
 import jakarta.enterprise.inject.spi.Bean;
 import jakarta.enterprise.inject.spi.BeanManager;
@@ -465,41 +469,115 @@ public final class CdiUtils {
         Bean<T> bean = (Bean<T>) beanManager.resolve(beanManager.getBeans(type));
 
         if (bean != null) {
-            Context context = beanManager.getContext(bean.getScope());
-
-            if (create) {
-                return context.get(bean, beanManager.createCreationalContext(bean));
-            } else {
-                return context.get(bean);
-            }
+            return getContextualInstance(beanManager, bean, create);
         } else {
             return null;
         }
     }
 
     /**
-     * Returns the contextual instance behind the given CDI client proxy.
-     * @param beanManager the involved CDI bean manager, may be null
+     * Returns the actual bean instance behind the given CDI client proxy, creating it if necessary. The contextual instance
+     * of an intercepted or decorated bean is an instance of a subclass which the CDI implementation generated, and such an
+     * instance cannot be copied reliably. In that case the instance of the bean class to which it delegates is returned, or
+     * else a new instance of the bean class with the same field values.
+     *
+     * @param beanManager the involved CDI bean manager
      * @param object the object which may be a client proxy
-     * @return the current contextual instance if the object is the client proxy of a class based bean, otherwise the object itself
+     * @return the actual bean instance if the object is a client proxy, otherwise the object itself
      */
-    public static Object getContextualInstance(BeanManager beanManager, Object object) {
-        if (beanManager == null || object == null) {
+    public static Object getProxylessInstance(BeanManager beanManager, Object object) {
+        Bean<?> bean = findProxiedBean(beanManager, object);
+
+        if (bean == null) {
             return object;
         }
 
-        // The class of a client proxy is a generated subclass of the bean class.
-        for (Class<?> type = object.getClass().getSuperclass(); type != null && type != Object.class; type = type.getSuperclass()) {
-            for (Bean<?> bean : beanManager.getBeans(type, Any.Literal.INSTANCE)) {
-                if (bean.getBeanClass() == type && beanManager.isNormalScope(bean.getScope()) && isScopeActive(beanManager, bean.getScope())
-                        && getReferenceInstance(beanManager, type, bean).getClass() == object.getClass()) {
-                    Object instance = beanManager.getContext(bean.getScope()).get(bean);
-                    return instance != null ? instance : object;
+        Object instance = getContextualInstance(beanManager, bean, true);
+        return isGeneratedSubclass(bean, instance.getClass()) ? toBeanClassInstance(bean.getBeanClass(), instance) : instance;
+    }
+
+    /**
+     * Returns the bean of the given client proxy, or null if the object is not a client proxy. All beans are candidates,
+     * because the class of a client proxy does not tell the bean when the bean types are restricted, generic or interfaces.
+     */
+    private static Bean<?> findProxiedBean(BeanManager beanManager, Object object) {
+        for (Bean<?> bean : beanManager.getBeans(Object.class, Any.Literal.INSTANCE)) {
+            if (beanManager.isNormalScope(bean.getScope()) && hasTypesOf(bean, object) && isScopeActive(beanManager, bean.getScope())
+                    && isClientProxy(beanManager, bean, object)) {
+                return bean;
+            }
+        }
+
+        return null;
+    }
+
+    private static boolean hasTypesOf(Bean<?> bean, Object object) {
+        for (Type type : bean.getTypes()) {
+            if (type instanceof Class && !((Class<?>) type).isInstance(object)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static boolean isClientProxy(BeanManager beanManager, Bean<?> bean, Object object) {
+        try {
+            return getReferenceInstance(beanManager, Object.class, bean) == object;
+        } catch (UnproxyableResolutionException ignore) {
+            return false;
+        }
+    }
+
+    private static <T> T getContextualInstance(BeanManager beanManager, Bean<T> bean, boolean create) {
+        Context context = beanManager.getContext(bean.getScope());
+        return create ? context.get(bean, beanManager.createCreationalContext(bean)) : context.get(bean);
+    }
+
+    private static boolean isGeneratedSubclass(Bean<?> bean, Class<?> instanceClass) {
+        return instanceClass.isSynthetic() && instanceClass.getSuperclass() == bean.getBeanClass();
+    }
+
+    private static Object toBeanClassInstance(Class<?> beanClass, Object generatedInstance) {
+        try {
+            Object delegate = findDelegate(beanClass, generatedInstance);
+            return delegate != null ? delegate : copyFields(beanClass, generatedInstance);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            LOGGER.log(Level.FINE, e, () -> "Unable to obtain an instance of " + beanClass + " from " + generatedInstance.getClass());
+            return generatedInstance;
+        }
+    }
+
+    /**
+     * Returns the instance to which the generated instance delegates, or null if it holds the state of the bean itself.
+     * OpenWebBeans delegates, Weld does not.
+     */
+    private static Object findDelegate(Class<?> beanClass, Object generatedInstance) throws ReflectiveOperationException {
+        for (Field field : generatedInstance.getClass().getDeclaredFields()) {
+            if (field.getType() == beanClass && !Modifier.isStatic(field.getModifiers())) {
+                field.setAccessible(true);
+                return field.get(generatedInstance);
+            }
+        }
+
+        return null;
+    }
+
+    private static Object copyFields(Class<?> beanClass, Object source) throws ReflectiveOperationException {
+        Constructor<?> constructor = beanClass.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        Object copy = constructor.newInstance();
+
+        for (Class<?> type = beanClass; type != Object.class; type = type.getSuperclass()) {
+            for (Field field : type.getDeclaredFields()) {
+                if (!Modifier.isStatic(field.getModifiers())) {
+                    field.setAccessible(true);
+                    field.set(copy, field.get(source));
                 }
             }
         }
 
-        return object;
+        return copy;
     }
 
     /**
