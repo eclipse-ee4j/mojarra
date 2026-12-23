@@ -535,7 +535,7 @@ public final class CdiUtils {
         try {
             return getReferenceInstance(beanManager, Object.class, bean) == object;
         }
-        catch (UnproxyableResolutionException ignore) {
+        catch (UnproxyableResolutionException | IllegalArgumentException ignore) {
             return false;
         }
     }
