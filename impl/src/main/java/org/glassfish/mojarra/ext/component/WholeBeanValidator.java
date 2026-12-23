@@ -21,10 +21,12 @@ import static jakarta.faces.component.visit.VisitResult.ACCEPT;
 import static jakarta.faces.validator.BeanValidator.MESSAGE_ID;
 import static jakarta.faces.validator.BeanValidator.VALIDATOR_ID;
 import static java.util.Collections.emptyMap;
+import static org.glassfish.mojarra.cdi.CdiUtils.getProxylessInstance;
 import static org.glassfish.mojarra.ext.component.MessageFactory.getLabel;
 import static org.glassfish.mojarra.ext.component.MessageFactory.getMessage;
 import static org.glassfish.mojarra.util.BeanValidation.getBeanValidator;
 import static org.glassfish.mojarra.util.ReflectionUtils.setProperties;
+import static org.glassfish.mojarra.util.Util.getCdiBeanManager;
 import static org.glassfish.mojarra.util.Util.getValueExpressionNullSafe;
 import static org.glassfish.mojarra.util.copier.CopierUtils.getCopier;
 
@@ -32,6 +34,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Objects;
 import java.util.Set;
 import java.util.logging.Logger;
 
@@ -80,6 +83,10 @@ class WholeBeanValidator implements Validator<Object> {
 
         // The "whole" bean that we're going to validate at the class level
         Object wholeBean = wholeBeanVE.getValue(context.getELContext());
+
+        if (wholeBean == null) {
+            return;
+        }
 
         // A shortened or fully qualified class name, or EL expression pointing
         // to a type that copies the target bean for validation
@@ -182,9 +189,9 @@ class WholeBeanValidator implements Validator<Object> {
         }
 
         // Copy the whole bean so that class-level validation can be performed
-        // without corrupting the real whole bean
+        // without corrupting the real whole bean. A copy of a CDI client proxy would still refer to the real one.
 
-        Object wholeBeanCopy = getCopier(context, copierType).copy(wholeBean);
+        Object wholeBeanCopy = getCopier(context, copierType).copy(getProxylessInstance(getCdiBeanManager(context), wholeBean));
 
         if (wholeBeanCopy == null) {
             throw new FacesException("Unable to copy bean from " + wholeBeanVE.getExpressionString());
@@ -244,7 +251,8 @@ class WholeBeanValidator implements Validator<Object> {
 
                     ValueReference valueReference = valueExpression.getValueReference(context.getELContext());
 
-                    if (valueReference != null && valueReference.getBase().equals(base)) {
+                    // Identity counts as well: CDI does not define equals() on a client proxy, so it may not be equal to itself.
+                    if (valueReference != null && Objects.equals(valueReference.getBase(), base)) {
                         Map<String, Object> tuple = new HashMap<>();
                         tuple.put("component", component);
                         tuple.put("value", getComponentValue(component));
