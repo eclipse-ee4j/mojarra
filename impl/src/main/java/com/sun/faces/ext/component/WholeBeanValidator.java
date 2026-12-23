@@ -16,10 +16,12 @@
 
 package com.sun.faces.ext.component;
 
+import static com.sun.faces.cdi.CdiUtils.getProxylessInstance;
 import static com.sun.faces.ext.component.MessageFactory.getLabel;
 import static com.sun.faces.ext.component.MessageFactory.getMessage;
 import static com.sun.faces.util.BeanValidation.getBeanValidator;
 import static com.sun.faces.util.ReflectionUtils.setProperties;
+import static com.sun.faces.util.Util.getCdiBeanManager;
 import static com.sun.faces.util.Util.getValueExpressionNullSafe;
 import static com.sun.faces.util.copier.CopierUtils.getCopier;
 import static jakarta.faces.component.visit.VisitContext.createVisitContext;
@@ -32,6 +34,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Objects;
 import java.util.Set;
 import java.util.logging.Logger;
 
@@ -80,6 +83,10 @@ class WholeBeanValidator implements Validator<Object> {
 
         // The "whole" bean that we're going to validate at the class level
         Object wholeBean = wholeBeanVE.getValue(context.getELContext());
+
+        if (wholeBean == null) {
+            return;
+        }
 
         // A shortened or fully qualified class name, or EL expression pointing
         // to a type that copies the target bean for validation
@@ -176,9 +183,9 @@ class WholeBeanValidator implements Validator<Object> {
         }
 
         // Copy the whole bean so that class-level validation can be performed
-        // without corrupting the real whole bean
+        // without corrupting the real whole bean. A copy of a CDI client proxy would still refer to the real one.
 
-        Object wholeBeanCopy = getCopier(context, copierType).copy(wholeBean);
+        Object wholeBeanCopy = getCopier(context, copierType).copy(getProxylessInstance(getCdiBeanManager(context), wholeBean));
 
         if (wholeBeanCopy == null) {
             throw new FacesException("Unable to copy bean from " + wholeBeanVE.getExpressionString());
@@ -232,7 +239,8 @@ class WholeBeanValidator implements Validator<Object> {
 
                     ValueReference valueReference = valueExpression.getValueReference(context.getELContext());
 
-                    if (valueReference != null && valueReference.getBase().equals(base)) {
+                    // Identity counts as well: CDI does not define equals() on a client proxy, so it may not be equal to itself.
+                    if (valueReference != null && Objects.equals(valueReference.getBase(), base)) {
                         Map<String, Object> tuple = new HashMap<>();
                         tuple.put("component", component);
                         tuple.put("value", getComponentValue(component));
