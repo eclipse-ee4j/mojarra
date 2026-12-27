@@ -17,7 +17,11 @@
 
 package org.glassfish.mojarra.el;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
@@ -27,10 +31,12 @@ import java.util.HashMap;
 import java.util.Map;
 
 import jakarta.el.ELContext;
+import jakarta.el.ValueExpression;
 import jakarta.faces.application.Resource;
 import jakarta.faces.component.UIComponent;
 import jakarta.faces.component.UIPanel;
 import jakarta.faces.context.FacesContext;
+import jakarta.faces.el.CompositeComponentExpressionHolder;
 
 import org.glassfish.mojarra.facelets.tag.composite.CompositeComponentBeanInfo;
 import org.junit.jupiter.api.Test;
@@ -84,6 +90,41 @@ public class CompositeComponentAttributesELResolverTest {
         assertTrue(facesContext2 == ctxField1.get(evalMap1));
         assertTrue(facesContext1 != ctxField2.get(evalMap2));
         assertTrue(facesContext2 == ctxField2.get(evalMap2));
+    }
+
+    /**
+     * The key <code>class</code> stands for the <code>styleClass</code> attribute, in every operation the attributes map supports.
+     */
+    @SuppressWarnings("unchecked")
+    @Test
+    void classIsAnAliasOfStyleClass() {
+        ELContext elContext = Mockito.mock(ELContext.class);
+        FacesContext facesContext = Mockito.mock(FacesContext.class);
+        when(elContext.getContext(FacesContext.class)).thenReturn(facesContext);
+        when(facesContext.getAttributes()).thenReturn(new HashMap<>());
+
+        UIPanel composite = new UIPanel();
+        composite.getAttributes().put(Resource.COMPONENT_RESOURCE_KEY, "dummy");
+        composite.getAttributes().put(UIComponent.BEANINFO_KEY, new CompositeComponentBeanInfo());
+        Map<String, Object> attrs = (Map<String, Object>) new CompositeComponentAttributesELResolver().getValue(elContext, composite, "attrs");
+
+        assertFalse(attrs.containsKey("class"));
+        assertNull(attrs.get("class"));
+
+        composite.getAttributes().put("styleClass", "foo");
+        assertTrue(attrs.containsKey("class"));
+        assertEquals("foo", attrs.get("class"));
+
+        attrs.put("class", "bar");
+        assertEquals("bar", composite.getAttributes().get("styleClass"));
+
+        ValueExpression expression = Mockito.mock(ValueExpression.class);
+        composite.setValueExpression("styleClass", expression);
+        assertSame(expression, ((CompositeComponentExpressionHolder) attrs).getExpression("class"));
+
+        when(facesContext.getELContext()).thenReturn(elContext);
+        attrs.put("class", "baz");
+        Mockito.verify(expression).setValue(elContext, "baz");
     }
 
 }

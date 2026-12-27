@@ -29,6 +29,8 @@ import java.util.WeakHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import jakarta.faces.application.ProjectStage;
+import jakarta.faces.context.FacesContext;
 import jakarta.faces.view.facelets.FaceletContext;
 import jakarta.faces.view.facelets.MetaRule;
 import jakarta.faces.view.facelets.MetaRuleset;
@@ -74,12 +76,7 @@ public class MetaRulesetImpl extends MetaRuleset {
             if (PassThroughAttributeLibrary.NAMESPACES.contains(attrs[i].getNamespace())) {
                 continue;
             }
-            if (attrs[i].getLocalName().equals("class")) {
-                attributes.put("styleClass", attrs[i]);
-            }
-            else {
-                attributes.put(attrs[i].getLocalName(), attrs[i]);
-            }
+            putAttribute(attrs[i]);
         }
 
         // add default rules
@@ -202,6 +199,35 @@ public class MetaRulesetImpl extends MetaRuleset {
     }
 
     // --------------------------------------------------------- Private Methods
+
+    /**
+     * An attribute given by its alias takes precedence over the same attribute given by its own name, whatever their order.
+     */
+    private void putAttribute(TagAttribute attribute) {
+        String name = attribute.getLocalName();
+        String property = StyleClassAlias.resolve(name);
+        TagAttribute existing = attributes.get(property);
+
+        if (existing == null || existing.getLocalName().equals(name)) {
+            attributes.put(property, attribute);
+            return;
+        }
+
+        TagAttribute alias = name.equals(property) ? existing : attribute;
+        attributes.put(property, alias);
+
+        if (isDevelopment()) {
+            LOGGER.warning(
+                tag + " specifies both '" + alias.getLocalName() + "' and '" + property + "', which are the same attribute. '" + alias.getLocalName()
+                    + "' takes precedence, '" + property + "' is ignored."
+            );
+        }
+    }
+
+    private static boolean isDevelopment() {
+        FacesContext context = FacesContext.getCurrentInstance();
+        return context != null && context.isProjectStage(ProjectStage.Development);
+    }
 
     private final static Metadata NONE = new Metadata() {
 
