@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 import com.sun.faces.component.NestedIterators;
 
@@ -1487,17 +1488,19 @@ public class UIData extends UIComponentBase implements NamingContainer, UniqueId
                     return true;
                 }
 
+                List<UIColumn> visitableColumns = getColumns(column -> column.isVisitable(context));
+
                 // Next column facets
                 // NOTE: that the visitRows parameter will be obsolete once the
                 // appropriate visit hints have been added to the API
-                if (visitColumnsAndColumnFacets(context, callback, visitRows)) {
+                if (visitColumnsAndColumnFacets(context, callback, visitRows, visitableColumns)) {
                     return true;
                 }
 
                 // And finally, visit rows
                 // NOTE: that the visitRows parameter will be obsolete once the
                 // appropriate visit hints have been added to the API
-                if (visitRows(context, callback, visitRows)) {
+                if (visitRows(context, callback, visitRows, visitableColumns)) {
                     return true;
                 }
             }
@@ -1988,14 +1991,7 @@ public class UIData extends UIComponentBase implements NamingContainer, UniqueId
         }
 
         // collect rendered columns once
-        List<UIColumn> renderedColumns = new ArrayList<>(getChildCount());
-        if (getChildCount() > 0) {
-            for (UIComponent child : getChildren()) {
-                if (child instanceof UIColumn && child.isRendered()) {
-                    renderedColumns.add((UIColumn) child);
-                }
-            }
-        }
+        List<UIColumn> renderedColumns = getColumns(UIComponent::isRendered);
 
         // Process each facet of our child UIColumn components exactly once
         setRowIndex(-1);
@@ -2117,24 +2113,34 @@ public class UIData extends UIComponentBase implements NamingContainer, UniqueId
         return false;
     }
 
-    // Visit each UIColumn and any facets it may have defined exactly once
-    private boolean visitColumnsAndColumnFacets(VisitContext context, VisitCallback callback, boolean visitRows) {
+    // Collect each UIColumn which matches the filter
+    private List<UIColumn> getColumns(Predicate<UIComponent> filter) {
+        List<UIColumn> columns = new ArrayList<>(getChildCount());
+        if (getChildCount() > 0) {
+            for (UIComponent child : getChildren()) {
+                if (child instanceof UIColumn && filter.test(child)) {
+                    columns.add((UIColumn) child);
+                }
+            }
+        }
+
+        return columns;
+    }
+
+    // Visit each visitable UIColumn and any facets it may have defined exactly once
+    private boolean visitColumnsAndColumnFacets(VisitContext context, VisitCallback callback, boolean visitRows, List<UIColumn> visitableColumns) {
         if (visitRows) {
             setRowIndex(-1);
         }
-        if (getChildCount() > 0) {
-            for (UIComponent column : getChildren()) {
-                if (column instanceof UIColumn) {
-                    VisitResult result = context.invokeVisitCallback(column, callback); // visit the column directly
-                    if (result == VisitResult.COMPLETE) {
+        for (UIColumn column : visitableColumns) {
+            VisitResult result = context.invokeVisitCallback(column, callback); // visit the column directly
+            if (result == VisitResult.COMPLETE) {
+                return true;
+            }
+            if (column.getFacetCount() > 0) {
+                for (UIComponent columnFacet : column.getFacets().values()) {
+                    if (columnFacet.visitTree(context, callback)) {
                         return true;
-                    }
-                    if (column.getFacetCount() > 0) {
-                        for (UIComponent columnFacet : column.getFacets().values()) {
-                            if (columnFacet.visitTree(context, callback)) {
-                                return true;
-                            }
-                        }
                     }
                 }
             }
@@ -2144,9 +2150,9 @@ public class UIData extends UIComponentBase implements NamingContainer, UniqueId
     }
 
     // Visit each column and row
-    private boolean visitRows(VisitContext context, VisitCallback callback, boolean visitRows) {
+    private boolean visitRows(VisitContext context, VisitCallback callback, boolean visitRows, List<UIColumn> visitableColumns) {
 
-        // Iterate over our UIColumn children, once per row
+        // Iterate over our visitable UIColumn children, once per row
         int processed = 0;
         int rowIndex = 0;
         int rows = 0;
@@ -2171,16 +2177,11 @@ public class UIData extends UIComponentBase implements NamingContainer, UniqueId
 
             // Visit as required on the *children* of the UIColumn
             // (facets have been done a single time with rowIndex=-1 already)
-            if (getChildCount() > 0) {
-                for (UIComponent kid : getChildren()) {
-                    if (!(kid instanceof UIColumn)) {
-                        continue;
-                    }
-                    if (kid.getChildCount() > 0) {
-                        for (UIComponent grandkid : kid.getChildren()) {
-                            if (grandkid.visitTree(context, callback)) {
-                                return true;
-                            }
+            for (UIColumn column : visitableColumns) {
+                if (column.getChildCount() > 0) {
+                    for (UIComponent grandkid : column.getChildren()) {
+                        if (grandkid.visitTree(context, callback)) {
+                            return true;
                         }
                     }
                 }
