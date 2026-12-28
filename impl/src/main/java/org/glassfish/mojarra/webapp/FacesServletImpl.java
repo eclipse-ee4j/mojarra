@@ -328,6 +328,12 @@ public final class FacesServletImpl implements Servlet {
      * </code>
      * </pre>
      *
+     * <p class="changed_added_5_0">
+     * If this servlet is mapped to a path prefix, such as <code>/faces/*</code>, this method must also respond with <code>SC_NOT_FOUND</code> when the request
+     * repeats that prefix directly after itself, such as <code>/faces/faces/page.xhtml</code>. This does not apply to the mapping <code>/*</code>, because it
+     * has no prefix to repeat.
+     * </p>
+     *
      * <p>
      * If none of the cases described above in the specification for this method apply to the servicing of this request, the following action must be taken to
      * service the request.
