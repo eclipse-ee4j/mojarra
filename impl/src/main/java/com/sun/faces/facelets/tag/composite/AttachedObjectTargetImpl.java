@@ -51,17 +51,11 @@ public class AttachedObjectTargetImpl implements AttachedObjectTarget {
             String[] targetArray = Util.split(targetsListStr, ' ');
             result = new ArrayList<>(targetArray.length);
             for (int i = 0, len = targetArray.length; i < len; i++) {
-                UIComponent comp = topLevelComponent.findComponent(augmentSearchId(ctx, topLevelComponent, targetArray[i]));
-                if (null != comp) {
-                    result.add(comp);
-                }
+                addTarget(result, ctx, topLevelComponent, targetArray[i]);
             }
         } else {
             result = new ArrayList<>(1);
-            UIComponent comp = topLevelComponent.findComponent(augmentSearchId(ctx, topLevelComponent, name));
-            if (null != comp) {
-                result.add(comp);
-            }
+            addTarget(result, ctx, topLevelComponent, name);
         }
         return result;
 
@@ -77,18 +71,47 @@ public class AttachedObjectTargetImpl implements AttachedObjectTarget {
         return targetsList;
     }
 
-    // if the current composite component ID is the same as the target ID,
-    // we'll need to make the ID passed to findComponent be a combination
-    // of the two so we find the correct component. If we don't do this,
-    // we end with a StackOverFlowException as 'c' will be what is found
-    // and not the child of 'c'.
-    private String augmentSearchId(FacesContext ctx, UIComponent c, String targetId) {
+    /**
+     * Finds the component which the given target ID, relative to the given composite component, refers to. When the
+     * target ID equals or starts with the ID of the composite component itself, then a component with that ID inside the
+     * composite component takes precedence over the composite component itself.
+     *
+     * @param ctx the involved faces context
+     * @param topLevelComponent the composite component
+     * @param targetId the target ID, relative to the composite component
+     * @return the target component, or <code>null</code> when there is none. It can be the composite component itself,
+     * e.g. when the target ID equals its ID and no component inside it has that ID.
+     */
+    public static UIComponent findTarget(FacesContext ctx, UIComponent topLevelComponent, String targetId) {
+        UIComponent target = startsWithId(ctx, targetId, topLevelComponent.getId()) ? findInnerTarget(ctx, topLevelComponent, targetId) : null;
+        return target != null ? target : topLevelComponent.findComponent(targetId);
+    }
 
-        if (targetId.equals(c.getId())) {
-            return targetId + UINamingContainer.getSeparatorChar(ctx) + targetId;
+    // Helpers
+
+    private static void addTarget(List<UIComponent> result, FacesContext ctx, UIComponent topLevelComponent, String targetId) {
+        // Retargeting an attached object to the composite component by its own ID would retarget it again, endlessly.
+        UIComponent comp = targetId.equals(topLevelComponent.getId())
+                ? findInnerTarget(ctx, topLevelComponent, targetId)
+                : findTarget(ctx, topLevelComponent, targetId);
+
+        if (comp != null) {
+            result.add(comp);
         }
-        return targetId;
+    }
 
+    private static UIComponent findInnerTarget(FacesContext ctx, UIComponent topLevelComponent, String targetId) {
+        try {
+            return topLevelComponent.findComponent(topLevelComponent.getId() + UINamingContainer.getSeparatorChar(ctx) + targetId);
+        } catch (IllegalArgumentException ignore) {
+            // An intermediate ID is not of a naming container, so the target is not inside a component with that ID.
+            return null;
+        }
+    }
+
+    private static boolean startsWithId(FacesContext ctx, String targetId, String id) {
+        return id != null && targetId.startsWith(id)
+                && (targetId.length() == id.length() || targetId.charAt(id.length()) == UINamingContainer.getSeparatorChar(ctx));
     }
 
 }

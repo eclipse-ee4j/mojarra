@@ -40,6 +40,7 @@
         <module>restoreBuildTimeDecisions</module>
         <module>restoreBuildTimeDecisionsAfterEdit</module>
         <module>spec1904</module>
+        <module>spec2313</module>
         <module>uiIncludeRceJar</module>
         <module>uiIncludeRce</module>
         <module>clientWindowXss</module>
@@ -109,6 +110,7 @@
         <module>issue6211</module>
         <module>issue6212</module>
         <module>issue6240</module>
+        <module>issue6253</module>
     </modules>
 
     <properties>

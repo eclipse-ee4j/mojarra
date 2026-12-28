@@ -140,6 +140,7 @@ import com.sun.faces.facelets.el.VariableMapperWrapper;
 import com.sun.faces.facelets.impl.DefaultFaceletFactory;
 import com.sun.faces.facelets.impl.XMLFrontMatterSaver;
 import com.sun.faces.facelets.tag.SavedBuildTimeDecisions;
+import com.sun.faces.facelets.tag.composite.AttachedObjectTargetImpl;
 import com.sun.faces.facelets.tag.composite.CompositeComponentBeanInfo;
 import com.sun.faces.facelets.tag.faces.CompositeComponentTagHandler;
 import com.sun.faces.facelets.tag.faces.PartialMethodExpressionActionListener;
@@ -746,7 +747,7 @@ public class FaceletViewHandlingStrategy extends ViewHandlingStrategy {
                 MethodRetargetHandler handler = retargetHandlerManager.getRetargetHandler(attrName);
                 if (handler != null) {
                     for (String curTarget : targets) {
-                        targetComp = topLevelComponent.findComponent(curTarget);
+                        targetComp = findMethodExpressionTarget(context, topLevelComponent, curTarget, handler);
                         if (targetComp == null) {
                             throw new FacesException(
                                     attrValue + " : Unable to re-target MethodExpression as inner component referenced by target id '" + curTarget
@@ -769,8 +770,10 @@ public class FaceletViewHandlingStrategy extends ViewHandlingStrategy {
             } else {
                 MethodRetargetHandler handler = null;
                 if (targetAttributeName != null) {
-                    targetComp = topLevelComponent.findComponent(metadata.getName());
                     handler = retargetHandlerManager.getRetargetHandler(attrName);
+                    if (handler != null) {
+                        targetComp = findMethodExpressionTarget(context, topLevelComponent, metadata.getName(), handler);
+                    }
                 }
                 if (handler == null) {
                     targetComp = topLevelComponent;
@@ -783,6 +786,24 @@ public class FaceletViewHandlingStrategy extends ViewHandlingStrategy {
             // MethodExpression
             topLevelComponent.setValueExpression(attrName, null);
         }
+    }
+
+    /**
+     * Finds the target of a method expression. The target as is, which can be the composite component itself, is only
+     * used when the component inside the composite component does not have the type which the handler needs.
+     */
+    private static UIComponent findMethodExpressionTarget(FacesContext context, UIComponent topLevelComponent, String targetId, MethodRetargetHandler handler) {
+        UIComponent target = AttachedObjectTargetImpl.findTarget(context, topLevelComponent, targetId);
+
+        if (target != null && !handler.getTargetType().isInstance(target)) {
+            UIComponent targetAsIs = topLevelComponent.findComponent(targetId);
+
+            if (handler.getTargetType().isInstance(targetAsIs)) {
+                return targetAsIs;
+            }
+        }
+
+        return target;
     }
 
     @Override
@@ -1499,6 +1520,11 @@ public class FaceletViewHandlingStrategy extends ViewHandlingStrategy {
                 return ACTION;
             }
 
+            @Override
+            public Class<?> getTargetType() {
+                return ActionSource.class;
+            }
+
         } // END ActionRegargetHandler
 
         /**
@@ -1531,6 +1557,11 @@ public class FaceletViewHandlingStrategy extends ViewHandlingStrategy {
                 return ACTION_LISTENER;
             }
 
+            @Override
+            public Class<?> getTargetType() {
+                return ActionSource.class;
+            }
+
         } // END ActionListenerRegargetHandler
 
         /**
@@ -1558,6 +1589,11 @@ public class FaceletViewHandlingStrategy extends ViewHandlingStrategy {
             @Override
             public String getAttribute() {
                 return VALIDATOR;
+            }
+
+            @Override
+            public Class<?> getTargetType() {
+                return EditableValueHolder.class;
             }
 
         } // END ValidatorRegargetHandler
@@ -1592,6 +1628,11 @@ public class FaceletViewHandlingStrategy extends ViewHandlingStrategy {
             @Override
             public String getAttribute() {
                 return VALUE_CHANGE_LISTENER;
+            }
+
+            @Override
+            public Class<?> getTargetType() {
+                return EditableValueHolder.class;
             }
 
         } // END ValueChangeListenerRegargetHandler
@@ -1690,6 +1731,11 @@ public class FaceletViewHandlingStrategy extends ViewHandlingStrategy {
                 return null;
             }
 
+            @Override
+            public Class<?> getTargetType() {
+                return UIComponent.class;
+            }
+
         } // END ArbitraryMethodRegargetHandler
 
     } // END MethodRegargetHandlerManager
@@ -1715,6 +1761,11 @@ public class FaceletViewHandlingStrategy extends ViewHandlingStrategy {
          * @return the attribute name this <code>MethodRetargetHandler</code> is designed to handle
          */
         String getAttribute();
+
+        /**
+         * @return the type which the target component must have for this <code>MethodRetargetHandler</code>
+         */
+        Class<?> getTargetType();
 
     } // END MethodRetargetHandler
 
