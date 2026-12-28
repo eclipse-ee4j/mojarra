@@ -33,6 +33,7 @@ import jakarta.faces.view.facelets.MetaRuleset;
 import jakarta.faces.view.facelets.Metadata;
 import jakarta.faces.view.facelets.TagAttribute;
 
+import org.glassfish.mojarra.facelets.tag.StyleClassAlias;
 import org.glassfish.mojarra.util.FacesLogger;
 
 public class RepeatHandler extends ComponentHandler {
@@ -65,12 +66,7 @@ public class RepeatHandler extends ComponentHandler {
             Set<String> s = new HashSet<>();
             TagAttribute[] ta = tag.getAttributes().getAll();
             for (int i = 0; i < ta.length; i++) {
-                if ("class".equals(ta[i].getLocalName())) {
-                    s.add("styleClass");
-                }
-                else {
-                    s.add(ta[i].getLocalName());
-                }
+                s.add(StyleClassAlias.resolve(ta[i].getLocalName()));
             }
             try {
                 PropertyDescriptor[] pd = Introspector.getBeanInfo(type).getPropertyDescriptors();

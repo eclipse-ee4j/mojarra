@@ -37,6 +37,7 @@ import jakarta.faces.context.FacesContext;
 import jakarta.faces.el.CompositeComponentExpressionHolder;
 
 import org.glassfish.mojarra.component.CompositeComponentStackManager;
+import org.glassfish.mojarra.facelets.tag.StyleClassAlias;
 
 /**
  * <p>
@@ -130,12 +131,13 @@ public class CompositeComponentAttributesELResolver extends ELResolver {
         Class<?> metaType = null;
 
         ExpressionEvalMap evalMap = (ExpressionEvalMap) base;
-        ValueExpression ve = evalMap.getExpression((String) property);
+        String attributeName = StyleClassAlias.resolve((String) property);
+        ValueExpression ve = evalMap.getExpression(attributeName);
         if (ve != null) {
             exprType = ve.getType(context);
         }
 
-        if (!"".equals(property)) {
+        if (!"".equals(attributeName)) {
             FacesContext facesContext = (FacesContext) context.getContext(FacesContext.class);
             UIComponent cc = UIComponent.getCurrentCompositeComponent(facesContext);
             BeanInfo metadata = (BeanInfo) cc.getAttributes().get(UIComponent.BEANINFO_KEY);
@@ -143,7 +145,7 @@ public class CompositeComponentAttributesELResolver extends ELResolver {
             PropertyDescriptor[] attributes = metadata.getPropertyDescriptors();
             if (null != attributes) {
                 for (PropertyDescriptor cur : attributes) {
-                    if (property.equals(cur.getName())) {
+                    if (attributeName.equals(cur.getName())) {
                         Object type = cur.getValue("type");
                         if (null != type) {
                             assert type instanceof Class;
@@ -278,7 +280,7 @@ public class CompositeComponentAttributesELResolver extends ELResolver {
 
         @Override
         public ValueExpression getExpression(String name) {
-            Object ve = cc.getValueExpression(name);
+            Object ve = cc.getValueExpression(StyleClassAlias.resolve(name));
             return ve instanceof ValueExpression ? (ValueExpression) ve : null;
         }
 
@@ -296,9 +298,10 @@ public class CompositeComponentAttributesELResolver extends ELResolver {
 
         @Override
         public boolean containsKey(Object key) {
-            boolean result = attributesMap.containsKey(key);
+            Object attributeName = resolveAlias(key);
+            boolean result = attributesMap.containsKey(attributeName);
             if (!result) {
-                result = null != getDeclaredDefaultValue(key);
+                result = null != getDeclaredDefaultValue(attributeName);
             }
             return result;
         }
@@ -310,9 +313,10 @@ public class CompositeComponentAttributesELResolver extends ELResolver {
 
         @Override
         public Object get(Object key) {
-            Object v = attributesMap.get(key);
+            Object attributeName = resolveAlias(key);
+            Object v = attributesMap.get(attributeName);
             if (v == null) {
-                v = getDeclaredDefaultValue(key);
+                v = getDeclaredDefaultValue(attributeName);
                 if (v != null) {
                     return ((ValueExpression) v).getValue(ctx.getELContext());
                 }
@@ -329,12 +333,12 @@ public class CompositeComponentAttributesELResolver extends ELResolver {
             // a ValueExpression, AttributesMap.put(), when passed a value,
             // will never call ValueExpression.setValue(), so we have to take
             // matters into our own hands...
-            ValueExpression ve = cc.getValueExpression(key);
+            ValueExpression ve = getExpression(key);
             if (ve != null) {
                 ve.setValue(ctx.getELContext(), value);
             }
             else {
-                attributesMap.put(key, value);
+                attributesMap.put(StyleClassAlias.resolve(key), value);
             }
             return null;
         }
@@ -367,6 +371,10 @@ public class CompositeComponentAttributesELResolver extends ELResolver {
         @Override
         public Set<Map.Entry<String, Object>> entrySet() {
             throw new UnsupportedOperationException();
+        }
+
+        private static Object resolveAlias(Object key) {
+            return key instanceof String name ? StyleClassAlias.resolve(name) : key;
         }
 
         private Object getDeclaredDefaultValue(Object key) {

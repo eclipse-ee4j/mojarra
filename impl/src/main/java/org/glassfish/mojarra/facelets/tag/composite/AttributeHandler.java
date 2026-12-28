@@ -36,6 +36,7 @@ import jakarta.faces.view.facelets.TagAttributeException;
 import jakarta.faces.view.facelets.TagConfig;
 import jakarta.faces.view.facelets.TagException;
 
+import org.glassfish.mojarra.facelets.tag.StyleClassAlias;
 import org.glassfish.mojarra.facelets.tag.TagHandlerImpl;
 import org.glassfish.mojarra.facelets.util.ReflectionUtil;
 import org.glassfish.mojarra.util.FacesLogger;
@@ -73,7 +74,12 @@ public class AttributeHandler extends TagHandlerImpl {
 
         // Get the value of required the name propertyDescriptor
         ValueExpression ve = name.getValueExpression(ctx, String.class);
-        String strValue = (String) ve.getValue(ctx);
+        String declaredName = (String) ve.getValue(ctx);
+        String strValue = StyleClassAlias.resolve(declaredName);
+
+        if (!strValue.equals(declaredName)) {
+            declaredAttributes.removeIf(declared -> strValue.equals(declared.getName()));
+        }
 
         // Search the propertyDescriptors for one for this attribute
         for (PropertyDescriptor cur : declaredAttributes) {
