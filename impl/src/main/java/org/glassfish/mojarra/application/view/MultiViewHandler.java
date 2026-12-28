@@ -487,32 +487,22 @@ public class MultiViewHandler extends ViewHandler {
     /**
      * <p>
      * If the specified mapping is a prefix mapping, and the provided request URI (sometimes the value from
-     * <code>ExternalContext.getRequestServletPath()</code>) starts with <code>mapping</code> followed by <code>/</code>, prune every leading occurrence of the
-     * mapping from the URI and return it, otherwise, return the original URI.
+     * <code>ExternalContext.getRequestServletPath()</code>) starts with <code>mapping</code> followed by <code>/</code>, prune the mapping from the start of
+     * the URI and return it, otherwise, return the original URI.
      *
      * @param viewId something resembling a view id, can come from the request or from the navigation handler.
      * @param mapping the FacesServlet mapping used for this request with the "/*" removed, e.g. /faces instead of /faces/*
-     * @return the viewId without additional prefix FacesServlet mappings
+     * @return the viewId without the prefix FacesServlet mapping
      *
      * @since 1.2
      */
     protected String normalizeRequestURI(String viewId, String mapping) {
-        if (mapping.isEmpty()) {
+        if (mapping.isEmpty() || !viewId.startsWith(mapping + "/")) {
             return viewId;
         }
 
-        String prefix = mapping + "/";
-        boolean logged = false;
-
-        while (viewId.startsWith(prefix)) {
-            if (!logged && LOGGER.isLoggable(WARNING)) {
-                logged = true;
-                LOGGER.log(WARNING, "faces.viewhandler.requestpath.recursion", new Object[] { viewId, mapping });
-            }
-            viewId = viewId.substring(mapping.length());
-        }
-
-        return viewId;
+        LOGGER.log(WARNING, "faces.viewhandler.requestpath.recursion", new Object[] { viewId, mapping });
+        return viewId.substring(mapping.length());
     }
 
     /**

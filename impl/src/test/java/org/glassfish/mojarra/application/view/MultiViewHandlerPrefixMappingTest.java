@@ -63,6 +63,11 @@ public class MultiViewHandlerPrefixMappingTest extends JUnitFacesTestCaseBase {
     }
 
     @Test
+    public void prefixMappingIsRemovedOnlyOnce() {
+        assertEquals("/faces/page.xhtml", viewHandler.deriveLogicalViewId(facesContext, "/faces/faces/page.xhtml"));
+    }
+
+    @Test
     public void defaultMappingKeepsViewId() {
         request = MockFacesMappingSupport.request("/app", MockFacesMappingSupport.mapping(DEFAULT, "/", ""), session);
         externalContext = MockFacesMappingSupport.externalContext(servletContext, request, response);
